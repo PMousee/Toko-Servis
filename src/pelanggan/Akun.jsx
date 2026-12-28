@@ -5,8 +5,8 @@ const DEMO_OTP = "1234"; // OTP contoh: pengiriman asli butuh back end
 
 const HISTORY = [
   {
-    id: "#NX-2048",
-    code: "NX-2048",
+    id: "#SRV-2048",
+    code: "SRV-2048",
     type: "Servis",
     title: "iPhone 13 — Ganti Baterai",
     meta: "27 Des 2026 · Estimasi Rp 450.000",
@@ -14,8 +14,8 @@ const HISTORY = [
     tone: "approval",
   },
   {
-    id: "#NX-1892",
-    code: "NX-1892",
+    id: "#SRV-1892",
+    code: "SRV-1892",
     type: "Servis",
     title: "MacBook Air M1 — Bersih Kipas",
     meta: "12 Des 2026 · Rp 200.000 · Garansi s/d 11 Jan",
@@ -38,7 +38,7 @@ const DEVICES = [
     id: "iphone-13",
     icon: Smartphone,
     name: "iPhone 13 (128GB)",
-    note: "Servis aktif: #NX-2048",
+    note: "Servis aktif: #SRV-2048",
     action: "Lacak",
     target: "lacak",
   },

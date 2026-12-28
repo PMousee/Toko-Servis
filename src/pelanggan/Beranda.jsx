@@ -116,7 +116,7 @@ export default function Beranda({ store, user, onAuth, onLogout }) {
               <Send className="customer-track-card__icon" />
             </div>
             <p className="customer-track-card__desc">Tanpa Login, Bisa juga pakai nomor yang di daftarkan</p>
-            <input ref={input} value={query} onChange={(e) => setQuery(e.target.value)} required aria-label="Nomor servis atau WhatsApp" placeholder="Contoh: NX-2048 atau 0812xxxx" className="customer-track-card__input" />
+            <input ref={input} value={query} onChange={(e) => setQuery(e.target.value)} required aria-label="Nomor servis atau WhatsApp" placeholder="Contoh: SRV-2048 atau 0812xxxx" className="customer-track-card__input" />
             <button className="customer-track-card__btn">Cek Status Servis</button>
             <p role="status" className="customer-track-card__status">{result}</p>
             <p className="customer-track-card__queue">Antrian servis hari ini:<b>{queue}</b></p>

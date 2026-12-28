@@ -10,8 +10,8 @@ import {
 
 const SAMPLE_TICKETS = [
   {
-    code: "NX-2048",
-    pillLabel: "#NX-2048 (Perlu Setuju)",
+    code: "SRV-2048",
+    pillLabel: "#SRV-2048 (Perlu Setuju)",
     unit: "iPhone 13 (128GB)",
     phone: "081234567890",
     status: "approval", // "approval" | "progress" | "ready" | "rejected"
@@ -35,8 +35,8 @@ const SAMPLE_TICKETS = [
     ],
   },
   {
-    code: "NX-1892",
-    pillLabel: "#NX-1892 (Siap Ambil)",
+    code: "SRV-1892",
+    pillLabel: "#SRV-1892 (Siap Ambil)",
     unit: "ASUS TUF Gaming A15",
     phone: "081298765432",
     status: "ready",
@@ -101,8 +101,8 @@ function mapStoreTicket(s) {
 
 export default function Lacak({ store, initialQuery = "" }) {
   const [samples, setSamples] = useState(SAMPLE_TICKETS);
-  const [query, setQuery] = useState(initialQuery || "NX-2048");
-  const [activeCode, setActiveCode] = useState(initialQuery ? initialQuery.toUpperCase() : "NX-2048");
+  const [query, setQuery] = useState(initialQuery || "SRV-2048");
+  const [activeCode, setActiveCode] = useState(initialQuery ? initialQuery.toUpperCase() : "SRV-2048");
   const [notFound, setNotFound] = useState(false);
   const [actionMsg, setActionMsg] = useState("");
 
@@ -217,7 +217,7 @@ export default function Lacak({ store, initialQuery = "" }) {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="NX-2048 atau nomor HP"
+            placeholder="SRV-2048 atau nomor HP"
             aria-label="Nomor servis atau nomor HP"
             className="lacak-search__input"
           />
@@ -231,7 +231,7 @@ export default function Lacak({ store, initialQuery = "" }) {
         <div className="lacak-card lacak-empty">
           <p>
             Data servis untuk <strong>&ldquo;{query}&rdquo;</strong> tidak ditemukan. Coba pilih{" "}
-            <strong>#NX-2048</strong> atau <strong>#NX-1892</strong> di atas.
+            <strong>#SRV-2048</strong> atau <strong>#SRV-1892</strong> di atas.
           </p>
         </div>
       ) : (
