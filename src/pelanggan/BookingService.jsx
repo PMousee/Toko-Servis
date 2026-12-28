@@ -1,0 +1,480 @@
+import { useState } from "react";
+import {
+  Award,
+  Camera,
+  CheckCircle2,
+  Laptop,
+  ShieldCheck,
+  Smartphone,
+  Store,
+  Truck,
+  Package,
+} from "lucide-react";
+
+const ISSUES = {
+  HP: [
+    { id: "layar", label: "Layar Pecah", price: 450000 },
+    { id: "baterai", label: "Baterai Drop", price: 250000 },
+    { id: "port", label: "Port Charger Rusak", price: 200000 },
+    { id: "software", label: "Lemot / Error Software", price: 200000 },
+    { id: "mati", label: "Mati Total", price: 0 },
+  ],
+  Laptop: [
+    { id: "layar", label: "Layar Pecah", price: 900000 },
+    { id: "baterai", label: "Baterai Drop", price: 450000 },
+    { id: "keyboard", label: "Keyboard Rusak", price: 350000 },
+    { id: "panas", label: "Panas & Kipas Berisik", price: 200000 },
+    { id: "software", label: "Lemot / Install Ulang", price: 100000 },
+    { id: "mati", label: "Mati Total", price: 0 },
+  ],
+};
+
+const DELIVERY_OPTIONS = [
+  {
+    id: "Antar Sendiri ke Toko",
+    title: "Antar Sendiri ke Toko",
+    desc: "Datang langsung ke NexService, Jl. Braga No.50.",
+    icon: Store,
+  },
+  {
+    id: "Dijemput Kurir NexService",
+    title: "Dijemput Kurir NexService",
+    desc: "Tim kami jemput unit langsung ke alamat kamu.",
+    icon: Truck,
+  },
+  {
+    id: "Kirim via Ekspedisi",
+    title: "Kirim via Ekspedisi",
+    desc: "Kirim pakai ojek online atau paket dengan packing aman.",
+    icon: Package,
+  },
+];
+
+const WHY_ITEMS = [
+  [ShieldCheck, "Tanpa DP & Bisa Tolak", "Biaya pengecekan gratis jika kamu menolak perbaikan."],
+  [Camera, "Foto Kondisi Awal", "Setiap unit difoto saat masuk meja teknisi."],
+  [Award, "Garansi Servis 30 Hari", "Sparepart Original atau OEM tertulis jelas."],
+];
+
+const rupiah = (n) => `Rp ${n.toLocaleString("id-ID")}`;
+
+export default function BookingService({ store, user, onTrack, onHome }) {
+  const [step, setStep] = useState(1);
+  const [device, setDevice] = useState("HP");
+  const [model, setModel] = useState("");
+  const [selectedIssues, setSelectedIssues] = useState([]);
+  const [otherIssue, setOtherIssue] = useState("");
+  const [delivery, setDelivery] = useState(DELIVERY_OPTIONS[0].id);
+  const [address, setAddress] = useState("");
+  const [schedule, setSchedule] = useState("");
+  const [customerName, setCustomerName] = useState(user?.name || "");
+  const [phone, setPhone] = useState(user?.phone || "");
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  const [createdCode, setCreatedCode] = useState("");
+
+  const issueList = ISSUES[device];
+  const pickedObjects = issueList.filter((i) => selectedIssues.includes(i.id));
+  const hasCheckFirst = pickedObjects.some((i) => i.price === 0);
+  const estimateTotal = pickedObjects.reduce((sum, i) => sum + i.price, 0);
+
+  const estimateLabel = (() => {
+    if (pickedObjects.length === 0) return "Pilih keluhan untuk melihat perkiraan";
+    if (estimateTotal > 0 && hasCheckFirst) return `Mulai ${rupiah(estimateTotal)} (+ cek dulu)`;
+    if (estimateTotal > 0) return `Mulai ${rupiah(estimateTotal)}`;
+    return "Cek Dulu oleh Teknisi";
+  })();
+
+  const toggleIssue = (id) => {
+    setError("");
+    setSelectedIssues((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
+
+  const changeDevice = (next) => {
+    setDevice(next);
+    setSelectedIssues([]);
+    setError("");
+  };
+
+  const nextStep = () => {
+    setError("");
+    if (step === 1 && !model.trim()) {
+      return setError("Isi merek dan model perangkat dulu.");
+    }
+    if (step === 2 && selectedIssues.length === 0 && !otherIssue.trim()) {
+      return setError("Pilih minimal satu masalah atau tulis keluhan lainnya.");
+    }
+    if (step === 3 && delivery === "Dijemput Kurir NexService" && !address.trim()) {
+      return setError("Isi alamat penjemputan dulu.");
+    }
+    setStep((s) => Math.min(4, s + 1));
+  };
+
+  const submitBooking = (e) => {
+    e.preventDefault();
+    setError("");
+    if (!customerName.trim() || !phone.trim()) {
+      return setError("Nama lengkap dan nomor WhatsApp wajib diisi.");
+    }
+
+    const complaintText = [
+      ...pickedObjects.map((i) => i.label),
+      otherIssue.trim(),
+    ]
+      .filter(Boolean)
+      .join(", ");
+
+    const nextNo = store?.services?.length
+      ? Math.max(...store.services.map((s) => Number(s.code.replace(/\D/g, "")) || 0)) + 1
+      : 2040;
+    const code = `SRV-${String(nextNo).padStart(4, "0")}`;
+    const costLabel = estimateTotal > 0 ? `RP ${estimateTotal.toLocaleString("id-ID")}` : "-";
+
+    if (store?.setServices) {
+      store.setServices((prev) => [
+        ...prev,
+        {
+          step: 0,
+          code,
+          unit: model.trim(),
+          customer: customerName.trim(),
+          detail: {
+            phone: phone.trim(),
+            complaint: complaintText,
+            photo: "",
+            technician: "-",
+            work: note.trim() ? `${delivery} — ${note.trim()}` : delivery,
+            cost: costLabel,
+            times: [],
+          },
+        },
+      ]);
+    }
+
+    setCreatedCode(code);
+  };
+
+  const progress = createdCode ? 100 : (step / 4) * 100;
+
+  return (
+    <main className="booking-main">
+      <div className="booking-top">
+        <div className="booking-top__row">
+          <h1 className="booking-title">Booking Service</h1>
+          <p className="booking-step-text">
+            {createdCode ? "Booking Berhasil" : `Langkah ${step} dari 4`}
+          </p>
+        </div>
+        <div className="booking-progress" aria-hidden="true">
+          <div className="booking-progress__fill" style={{ width: `${progress}%` }} />
+        </div>
+      </div>
+
+      <div className="booking-layout">
+        <section className="booking-card">
+          {createdCode ? (
+            <div className="booking-success">
+              <CheckCircle2 className="booking-success__icon" />
+              <h2 className="booking-success__title">Booking Servis Berhasil!</h2>
+              <p className="booking-success__desc">
+                Simpan kode servis kamu untuk memantau status pengerjaan.
+              </p>
+              <div className="booking-success__code">{createdCode}</div>
+              <dl className="booking-summary">
+                <div className="booking-summary__row">
+                  <dt>Perangkat</dt>
+                  <dd>{device} — {model}</dd>
+                </div>
+                <div className="booking-summary__row">
+                  <dt>Masalah</dt>
+                  <dd>{[...pickedObjects.map((i) => i.label), otherIssue.trim()].filter(Boolean).join(", ")}</dd>
+                </div>
+                <div className="booking-summary__row">
+                  <dt>Perkiraan Biaya</dt>
+                  <dd>{estimateLabel}</dd>
+                </div>
+                <div className="booking-summary__row">
+                  <dt>Pengiriman Unit</dt>
+                  <dd>{delivery}{schedule ? ` (${schedule})` : ""}</dd>
+                </div>
+                <div className="booking-summary__row">
+                  <dt>Atas Nama</dt>
+                  <dd>{customerName} · {phone}</dd>
+                </div>
+              </dl>
+              <div className="booking-actions booking-actions--center">
+                <button type="button" onClick={onTrack} className="booking-btn booking-btn--ghost">
+                  Lacak Servis
+                </button>
+                <button type="button" onClick={onHome} className="booking-btn booking-btn--primary">
+                  Kembali ke Beranda
+                </button>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={submitBooking} className="booking-form">
+              {step === 1 && (
+                <>
+                  <h2 className="booking-card__title">Perangkat apa yang bermasalah?</h2>
+                  <div className="booking-device-tabs">
+                    {[
+                      ["HP", Smartphone],
+                      ["Laptop", Laptop],
+                    ].map(([label, Icon]) => (
+                      <button
+                        key={label}
+                        type="button"
+                        onClick={() => changeDevice(label)}
+                        className={`booking-device-btn ${device === label ? "booking-device-btn--active" : ""}`}
+                      >
+                        <Icon className="booking-device-btn__icon" />
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <label className="booking-label">
+                    Merek Dan Model
+                    <input
+                      value={model}
+                      onChange={(e) => {
+                        setModel(e.target.value);
+                        setError("");
+                      }}
+                      placeholder={device === "HP" ? "iPhone 13 Pro Max" : "Lenovo LOQ 15"}
+                      className="booking-input"
+                    />
+                  </label>
+                </>
+              )}
+
+              {step === 2 && (
+                <>
+                  <h2 className="booking-card__title">Apa masalahnya dan perkiraan biaya</h2>
+                  <p className="booking-card__desc">
+                    Pilih satu atau lebih keluhan pada {device} <strong>{model}</strong>.
+                  </p>
+                  <div className="booking-issue-grid">
+                    {issueList.map((issue) => {
+                      const active = selectedIssues.includes(issue.id);
+                      return (
+                        <button
+                          key={issue.id}
+                          type="button"
+                          onClick={() => toggleIssue(issue.id)}
+                          aria-pressed={active}
+                          className={`booking-issue-btn ${active ? "booking-issue-btn--active" : ""}`}
+                        >
+                          <span className="booking-issue-btn__label">{issue.label}</span>
+                          <span className="booking-issue-btn__price">
+                            {issue.price > 0 ? `Mulai ${rupiah(issue.price)}` : "Cek Dulu"}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <label className="booking-label">
+                    Keluhan Lainnya (Opsional)
+                    <textarea
+                      rows={2}
+                      value={otherIssue}
+                      onChange={(e) => {
+                        setOtherIssue(e.target.value);
+                        setError("");
+                      }}
+                      placeholder="Ceritakan singkat kondisi perangkat..."
+                      className="booking-input booking-textarea"
+                    />
+                  </label>
+                  <div className="booking-estimate-box">
+                    <span>Perkiraan Biaya Sementara</span>
+                    <strong>{estimateLabel}</strong>
+                  </div>
+                </>
+              )}
+
+              {step === 3 && (
+                <>
+                  <h2 className="booking-card__title">Bagaimana unit sampai ke toko?</h2>
+                  <div className="booking-delivery-list">
+                    {DELIVERY_OPTIONS.map(({ id, title, desc, icon: Icon }) => {
+                      const active = delivery === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => {
+                            setDelivery(id);
+                            setError("");
+                          }}
+                          className={`booking-delivery-btn ${active ? "booking-delivery-btn--active" : ""}`}
+                        >
+                          <span className="booking-delivery-btn__icon">
+                            <Icon />
+                          </span>
+                          <span className="booking-delivery-btn__text">
+                            <strong>{title}</strong>
+                            <span>{desc}</span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {delivery === "Dijemput Kurir NexService" && (
+                    <label className="booking-label">
+                      Alamat Penjemputan
+                      <textarea
+                        rows={2}
+                        value={address}
+                        onChange={(e) => {
+                          setAddress(e.target.value);
+                          setError("");
+                        }}
+                        placeholder="Jalan, nomor rumah, patokan..."
+                        className="booking-input booking-textarea"
+                      />
+                    </label>
+                  )}
+                  <label className="booking-label">
+                    Jadwal / Perkiraan Waktu (Opsional)
+                    <input
+                      type="date"
+                      value={schedule}
+                      onChange={(e) => setSchedule(e.target.value)}
+                      className="booking-input"
+                    />
+                  </label>
+                </>
+              )}
+
+              {step === 4 && (
+                <>
+                  <h2 className="booking-card__title">Data Pelanggan</h2>
+                  <p className="booking-card__desc">
+                    Kami akan mengirim tanda terima dan kabar status servis lewat WhatsApp.
+                  </p>
+                  <label className="booking-label">
+                    Nama Lengkap
+                    <input
+                      required
+                      value={customerName}
+                      onChange={(e) => {
+                        setCustomerName(e.target.value);
+                        setError("");
+                      }}
+                      placeholder="Contoh: Dearly"
+                      className="booking-input"
+                    />
+                  </label>
+                  <label className="booking-label">
+                    Nomor HP / WhatsApp
+                    <input
+                      required
+                      type="tel"
+                      value={phone}
+                      onChange={(e) => {
+                        setPhone(e.target.value);
+                        setError("");
+                      }}
+                      placeholder="0812xxxxxxxx"
+                      className="booking-input"
+                    />
+                  </label>
+                  <label className="booking-label">
+                    Catatan Tambahan (Opsional)
+                    <textarea
+                      rows={2}
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                      placeholder="Contoh: PIN layar, waktu hubungi terbaik..."
+                      className="booking-input booking-textarea"
+                    />
+                  </label>
+                  <dl className="booking-summary booking-summary--compact">
+                    <div className="booking-summary__row">
+                      <dt>Perangkat</dt>
+                      <dd>{device} — {model}</dd>
+                    </div>
+                    <div className="booking-summary__row">
+                      <dt>Perkiraan Biaya</dt>
+                      <dd>{estimateLabel}</dd>
+                    </div>
+                    <div className="booking-summary__row">
+                      <dt>Pengiriman</dt>
+                      <dd>{delivery}</dd>
+                    </div>
+                  </dl>
+                </>
+              )}
+
+              {error && (
+                <p role="alert" className="booking-error">
+                  {error}
+                </p>
+              )}
+
+              <div className="booking-actions">
+                {step > 1 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError("");
+                      setStep((s) => s - 1);
+                    }}
+                    className="booking-btn booking-btn--ghost"
+                  >
+                    Kembali
+                  </button>
+                ) : (
+                  <span />
+                )}
+
+                {step < 4 ? (
+                  <button
+                    type="button"
+                    onClick={nextStep}
+                    className="booking-btn booking-btn--primary"
+                  >
+                    {step === 1
+                      ? "Lanjut ke Keluhan"
+                      : step === 2
+                        ? "Lanjut ke Pengiriman"
+                        : "Lanjut ke Data Diri"}
+                  </button>
+                ) : (
+                  <button type="submit" className="booking-btn booking-btn--primary">
+                    Konfirmasi Booking
+                  </button>
+                )}
+              </div>
+            </form>
+          )}
+        </section>
+
+        <aside className="booking-aside">
+          <div className="booking-info-card">
+            <h2 className="booking-info-card__title">Kenapa Booking Di Sini?</h2>
+            <ul className="booking-why-list">
+              {WHY_ITEMS.map(([Icon, title, text]) => (
+                <li key={title} className="booking-why-item">
+                  <Icon className="booking-why-item__icon" />
+                  <div>
+                    <strong>{title}</strong>
+                    <p>{text}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="booking-info-card">
+            <p className="booking-location-label">LOKASI TOKO</p>
+            <p className="booking-location-name">NexService, Jl. Braga No.50</p>
+            <p className="booking-location-hours">Buka setiap Hari 09:00 sampai 21:00</p>
+          </div>
+        </aside>
+      </div>
+    </main>
+  );
+}
