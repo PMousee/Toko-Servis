@@ -25,6 +25,7 @@ export async function GET() {
       },
     });
   } catch (err) {
+    console.error("[GET /api/auth/me]", err);
     return fail(translateDbError(err, "Gagal memeriksa sesi."), 500);
   }
 }

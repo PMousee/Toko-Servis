@@ -10,12 +10,17 @@ function getRealtimeTransport() {
 
 export function normalizeCookieOptions(options = {}) {
   const isDeleting = options.maxAge === 0 || options.expires?.getTime?.() === 0;
+  const isHttpsProduction =
+    process.env.VERCEL === "1" ||
+    process.env.FORCE_SECURE_COOKIES === "true" ||
+    Boolean(process.env.NEXT_PUBLIC_APP_URL?.startsWith("https://"));
+
   return {
     ...options,
     path: options.path || "/",
     httpOnly: true,
     sameSite: options.sameSite || "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: isHttpsProduction,
     ...(isDeleting ? { maxAge: 0 } : { maxAge: options.maxAge ?? SESSION_MAX_AGE }),
   };
 }
