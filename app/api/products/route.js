@@ -71,6 +71,7 @@ export async function POST(request) {
       warranty_label: warrantyLabel,
       warranty_months: warrantyMonths,
       show_in_storefront: showInStorefront,
+      image_url: v.image_url || "",
     })
     .select("*")
     .single();

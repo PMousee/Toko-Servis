@@ -182,8 +182,14 @@ export default function ProdukDetail({ store, user, product, onBack }) {
       <section className="pdetail-card">
         <div className="pdetail-gallery">
           <div className="pdetail-main-img">
-            <Icon className="pdetail-main-img__icon" strokeWidth={1.2} />
-            <span className="pdetail-main-img__label">{thumbs[activeThumb]}</span>
+            {product.image_url ? (
+              <img src={product.image_url} alt={product.name} className="pdetail-main-img__photo" />
+            ) : (
+              <>
+                <Icon className="pdetail-main-img__icon" strokeWidth={1.2} />
+                <span className="pdetail-main-img__label">{thumbs[activeThumb]}</span>
+              </>
+            )}
           </div>
           <div className="pdetail-thumbs">
             {thumbs.map((label, i) => (
@@ -194,7 +200,11 @@ export default function ProdukDetail({ store, user, product, onBack }) {
                 className={`pdetail-thumb ${activeThumb === i ? "pdetail-thumb--active" : ""}`}
                 aria-label={label}
               >
-                <Icon className="pdetail-thumb__icon" strokeWidth={1.4} />
+                {product.image_url ? (
+                  <img src={product.image_url} alt={label} className="pdetail-thumb__photo" />
+                ) : (
+                  <Icon className="pdetail-thumb__icon" strokeWidth={1.4} />
+                )}
               </button>
             ))}
           </div>

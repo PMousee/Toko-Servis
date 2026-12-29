@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CirclePlus, Menu, X } from "lucide-react";
+import { Camera, CirclePlus, Menu, X } from "lucide-react";
 
 const status = (qty) =>
   qty === 0
@@ -7,6 +7,31 @@ const status = (qty) =>
     : qty <= 5
       ? ["Menipis", "stock-item__qty--low"]
       : ["Aman", "stock-item__qty--ok"];
+
+function PhotoPicker({ preview, disabled, onPick }) {
+  return (
+    <label className="intake-photo">
+      {preview ? (
+        <img src={preview} alt="Foto produk" />
+      ) : (
+        <span>
+          <Camera className="intake-photo__icon" />
+          Tambah Foto
+        </span>
+      )}
+      <input
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        disabled={disabled}
+        className="sr-only"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) onPick(file, URL.createObjectURL(file));
+        }}
+      />
+    </label>
+  );
+}
 
 function Modal({ title, note, onClose, onSubmit, children }) {
   const ref = useRef(null);
@@ -42,7 +67,7 @@ function Modal({ title, note, onClose, onSubmit, children }) {
           </div>
           <button type="button" onClick={onClose} aria-label="Tutup" className="modal-form__close" disabled={saving}><X /></button>
         </div>
-        {children}
+        {typeof children === "function" ? children(saving) : children}
         {error && <p role="alert" className="modal-form__error">{error}</p>}
       </form>
     </dialog>
@@ -50,15 +75,29 @@ function Modal({ title, note, onClose, onSubmit, children }) {
 }
 
 export default function Stock({ store, onMenuClick }) {
-  const { products: items, createProduct, restockProduct, updateProduct, deleteProduct } = store;
+  const { products: items, uploadProductPhoto, createProduct, restockProduct, updateProduct, deleteProduct } = store;
   const [filter, setFilter] = useState("Semua");
   const [query, setQuery] = useState("");
   const [modal, setModal] = useState(null); // { kind, item }
+  const [photoFile, setPhotoFile] = useState(null);
+  const [photoPreview, setPhotoPreview] = useState("");
 
   const shown = items.filter(
     (i) => (filter === "Semua" || status(i.stock)[0] === filter) && i.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
-  const close = () => setModal(null);
+
+  const openModal = (next) => {
+    setPhotoFile(null);
+    setPhotoPreview(next?.item?.image_url || "");
+    setModal(next);
+  };
+
+  const close = () => {
+    setPhotoFile(null);
+    setPhotoPreview("");
+    setModal(null);
+  };
+
   const { kind, item } = modal ?? {};
 
   return (
@@ -69,7 +108,7 @@ export default function Stock({ store, onMenuClick }) {
           <h1 className="page-title">STOCK</h1>
           <p className="page-subtitle">{items.length} Produk, {items.filter((i) => i.stock === 0).length} Produk Habis</p>
         </div>
-        <button type="button" onClick={() => setModal({ kind: "add" })} className="page-action-btn">
+        <button type="button" onClick={() => openModal({ kind: "add" })} className="page-action-btn">
           <CirclePlus /> Tambah Barang
         </button>
       </header>
@@ -85,15 +124,20 @@ export default function Stock({ store, onMenuClick }) {
           const [label, colorClass] = status(i.stock);
           return (
             <li key={i.id} className="stock-item">
-              <div>
-                <p className="stock-item__name">{i.name}</p>
-                <p className="stock-item__meta">{i.category}, {i.spec}</p>
-                <div className="stock-item__actions">
-                  <button type="button" onClick={() => setModal({ kind: "in", item: i })} className="btn-outline-sm">Stok Masuk</button>
-                  <button type="button" onClick={() => setModal({ kind: "edit", item: i })} className="btn-outline-sm">Ubah Harga</button>
-                  <button type="button" onClick={() => setModal({ kind: "delete", item: i })} className="btn-outline-sm btn-outline-sm--danger">Hapus</button>
+              <div className="stock-item__main">
+                {i.image_url && (
+                  <img src={i.image_url} alt={i.name} className="stock-item__thumb" />
+                )}
+                <div>
+                  <p className="stock-item__name">{i.name}</p>
+                  <p className="stock-item__meta">{i.category}, {i.spec}</p>
+                  <div className="stock-item__actions">
+                    <button type="button" onClick={() => openModal({ kind: "in", item: i })} className="btn-outline-sm">Stok Masuk</button>
+                    <button type="button" onClick={() => openModal({ kind: "edit", item: i })} className="btn-outline-sm">Ubah Harga</button>
+                    <button type="button" onClick={() => openModal({ kind: "delete", item: i })} className="btn-outline-sm btn-outline-sm--danger">Hapus</button>
+                  </div>
+                  <p className="stock-item__price">Harga Jual RP {i.price.toLocaleString("id-ID")}</p>
                 </div>
-                <p className="stock-item__price">Harga Jual RP {i.price.toLocaleString("id-ID")}</p>
               </div>
               <p className={`stock-item__qty ${colorClass}`}><span>{i.stock}</span>{label}</p>
             </li>
@@ -114,23 +158,43 @@ export default function Stock({ store, onMenuClick }) {
         <Modal
           title="Tambah Barang Baru"
           onClose={close}
-          onSubmit={(d) =>
-            createProduct({
+          onSubmit={async (d) => {
+            let imageUrl = "";
+            if (photoFile) {
+              imageUrl = await uploadProductPhoto(photoFile);
+            }
+            return createProduct({
               name: d.name,
               category: d.type,
               spec: d.desc,
               price: Number(d.price),
               stock: 0,
-            })
-          }
+              image_url: imageUrl,
+            });
+          }}
         >
-          <label>Nama Barang<input name="name" required placeholder="Contoh: Samsung S24" className="field-input field-input--solid" /></label>
-          <label>Jenis Barang
-            <select name="type" className="field-input field-input--solid">{["HP", "Laptop", "Aksesoris", "Sparepart"].map((t) => <option key={t}>{t}</option>)}</select>
-          </label>
-          <label>Deskripsi Barang<input name="desc" required placeholder="Contoh: Baru, 8/256 GB" className="field-input field-input--solid" /></label>
-          <label>Harga Jual Barang<input name="price" type="number" min="1" required placeholder="Contoh: 15000000" className="field-input field-input--solid" /></label>
-          <button className="btn-cyan">Simpan</button>
+          {(saving) => (
+            <>
+              <label>Nama Barang<input name="name" required disabled={saving} placeholder="Contoh: Samsung S24" className="field-input field-input--solid" /></label>
+              <label>Jenis Barang
+                <select name="type" disabled={saving} className="field-input field-input--solid">{["HP", "Laptop", "Aksesoris", "Sparepart"].map((t) => <option key={t}>{t}</option>)}</select>
+              </label>
+              <label>Deskripsi Barang<input name="desc" required disabled={saving} placeholder="Contoh: Baru, 8/256 GB" className="field-input field-input--solid" /></label>
+              <label>Harga Jual Barang<input name="price" type="number" min="1" required disabled={saving} placeholder="Contoh: 15000000" className="field-input field-input--solid" /></label>
+              <div>
+                <p className="modal-form__note" style={{ marginBottom: "0.4rem" }}>Foto Produk (Opsional)</p>
+                <PhotoPicker
+                  preview={photoPreview}
+                  disabled={saving}
+                  onPick={(file, previewUrl) => {
+                    setPhotoFile(file);
+                    setPhotoPreview(previewUrl);
+                  }}
+                />
+              </div>
+              <button className="btn-cyan" disabled={saving}>{saving ? "Menyimpan..." : "Simpan"}</button>
+            </>
+          )}
         </Modal>
       )}
       {kind === "in" && (
@@ -140,8 +204,12 @@ export default function Stock({ store, onMenuClick }) {
           onClose={close}
           onSubmit={(d) => restockProduct(item.id, Number(d.amount))}
         >
-          <label>Jumlah barang masuk<input name="amount" type="number" min="1" step="1" required placeholder="Contoh: 7" className="field-input field-input--solid" /></label>
-          <button className="btn-cyan">Simpan stok masuk</button>
+          {(saving) => (
+            <>
+              <label>Jumlah barang masuk<input name="amount" type="number" min="1" step="1" required disabled={saving} placeholder="Contoh: 7" className="field-input field-input--solid" /></label>
+              <button className="btn-cyan" disabled={saving}>{saving ? "Menyimpan..." : "Simpan stok masuk"}</button>
+            </>
+          )}
         </Modal>
       )}
       {kind === "edit" && (
@@ -149,11 +217,32 @@ export default function Stock({ store, onMenuClick }) {
           title="Ubah harga dan deskripsi"
           note={item.name}
           onClose={close}
-          onSubmit={(d) => updateProduct(item.id, { spec: d.desc, price: Number(d.price) })}
+          onSubmit={async (d) => {
+            const patch = { spec: d.desc, price: Number(d.price) };
+            if (photoFile) {
+              patch.image_url = await uploadProductPhoto(photoFile);
+            }
+            return updateProduct(item.id, patch);
+          }}
         >
-          <label>Deskripsi<input name="desc" required defaultValue={item.spec} className="field-input field-input--solid" /></label>
-          <label>Harga Jual<input name="price" type="number" min="1" required defaultValue={item.price} className="field-input field-input--solid" /></label>
-          <button className="btn-cyan">Simpan</button>
+          {(saving) => (
+            <>
+              <label>Deskripsi<input name="desc" required disabled={saving} defaultValue={item.spec} className="field-input field-input--solid" /></label>
+              <label>Harga Jual<input name="price" type="number" min="1" required disabled={saving} defaultValue={item.price} className="field-input field-input--solid" /></label>
+              <div>
+                <p className="modal-form__note" style={{ marginBottom: "0.4rem" }}>Foto Produk</p>
+                <PhotoPicker
+                  preview={photoPreview}
+                  disabled={saving}
+                  onPick={(file, previewUrl) => {
+                    setPhotoFile(file);
+                    setPhotoPreview(previewUrl);
+                  }}
+                />
+              </div>
+              <button className="btn-cyan" disabled={saving}>{saving ? "Menyimpan..." : "Simpan"}</button>
+            </>
+          )}
         </Modal>
       )}
       {kind === "delete" && (
@@ -163,10 +252,12 @@ export default function Stock({ store, onMenuClick }) {
           onClose={close}
           onSubmit={() => deleteProduct(item.id)}
         >
-          <div className="modal-form__actions">
-            <button className="btn-cyan">Iya</button>
-            <button type="button" onClick={close} className="btn-outline">Tidak</button>
-          </div>
+          {(saving) => (
+            <div className="modal-form__actions">
+              <button className="btn-cyan" disabled={saving}>{saving ? "Menghapus..." : "Iya"}</button>
+              <button type="button" onClick={close} disabled={saving} className="btn-outline">Tidak</button>
+            </div>
+          )}
         </Modal>
       )}
     </div>

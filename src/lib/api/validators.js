@@ -43,6 +43,7 @@ export const createProductSchema = z.object({
   warranty_label: z.string().trim().max(100).optional(),
   warranty_months: z.coerce.number().int().min(0).max(60).optional(),
   show_in_storefront: z.boolean().optional(),
+  image_url: z.string().trim().max(1000).optional().default(""),
 });
 
 export const updateProductSchema = z.object({
@@ -55,6 +56,7 @@ export const updateProductSchema = z.object({
   cost_price: z.coerce.number().int().min(0).optional(),
   warranty_label: z.string().trim().max(100).optional(),
   show_in_storefront: z.boolean().optional(),
+  image_url: z.string().trim().max(1000).optional(),
 });
 
 export const restockSchema = z.object({

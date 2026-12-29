@@ -13,11 +13,15 @@ const BUDGETS = [
 
 const rupiah = (n) => `Rp ${Number(n || 0).toLocaleString("id-ID")}`;
 
-function ProductArt({ category }) {
+function ProductArt({ category, imageUrl, name }) {
   const Icon = category === "Laptop" ? Laptop : Smartphone;
   return (
     <div className="produk-card__thumb">
-      <Icon className="produk-card__thumb-icon" strokeWidth={1.3} />
+      {imageUrl ? (
+        <img src={imageUrl} alt={name || "Produk"} className="produk-card__thumb-img" />
+      ) : (
+        <Icon className="produk-card__thumb-icon" strokeWidth={1.3} />
+      )}
     </div>
   );
 }
@@ -245,7 +249,7 @@ export default function Produk({ store, user }) {
               window.scrollTo({ top: 0, behavior: "smooth" });
             }}
           >
-            <ProductArt category={item.category} />
+            <ProductArt category={item.category} imageUrl={item.image_url} name={item.name} />
 
             <div className="produk-card__body">
               <div className="produk-card__badges">

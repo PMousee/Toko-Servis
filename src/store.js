@@ -140,6 +140,13 @@ export default function useStore(user) {
   }, [userId, fetchStoreData, applyStoreData]);
 
   // --- Product CRUD (Admin/Staff) ---
+  const uploadProductPhoto = async (file) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    const res = await apiRequest("/api/products/upload", { method: "POST", body: fd });
+    return res.url;
+  };
+
   const createProduct = async (payload) => {
     const res = await apiRequest("/api/products", { method: "POST", body: payload });
     setProducts((prev) => [...prev, res.product]);
@@ -282,6 +289,7 @@ export default function useStore(user) {
     refresh,
     setProducts,
     setServices,
+    uploadProductPhoto,
     createProduct,
     updateProduct,
     restockProduct,
