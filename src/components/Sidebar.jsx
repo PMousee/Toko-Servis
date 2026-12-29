@@ -39,7 +39,7 @@ export default function Sidebar({ user, isOpen, onClose, page, onNavigate, onLog
         <div className="sidebar__brand">
           <Logo />
           <div className="sidebar__brand-text">
-            <p className="sidebar__store-name">Nama Toko</p>
+            <p className="sidebar__store-name">NexService</p>
             <p className="sidebar__store-tag">Toko Dan Service Gadget</p>
           </div>
         </div>

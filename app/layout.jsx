@@ -1,8 +1,8 @@
 import "./globals.css";
 
 export const metadata = {
-  title: "Dashboard Toko",
-  description: "Dashboard manajemen toko, kasir, stok, layanan, dan laporan.",
+  title: "NexService",
+  description: "NexService — Toko dan service HP/Laptop, kasir, stok, layanan, dan laporan.",
 };
 
 export default function RootLayout({ children }) {
