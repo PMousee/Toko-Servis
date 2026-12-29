@@ -27,7 +27,7 @@ export default function ActionList({ store, onSendToKasir }) {
 
   const [openCode, setOpenCode] = useState(null);
   const [page, setPage] = useState(1);
-  const { services, products, technicians, setStep, rejectService, removeService } = store;
+  const { services, products, technicians, setStep, removeService } = store;
 
   const labels = { 2: "Menunggu Persetujuan Biaya", 3: "Sedang Dikerjakan", 4: "Siap Diambil" };
   const list = services
@@ -103,10 +103,6 @@ export default function ActionList({ store, onSendToKasir }) {
           technicians={technicians}
           onClose={() => setOpenCode(null)}
           onStep={(step, patch) => setStep(openCode, step, patch)}
-          onReject={async () => {
-            await rejectService(openCode);
-            setOpenCode(null);
-          }}
           onHandover={async () => {
             await removeService(openCode);
             setOpenCode(null);

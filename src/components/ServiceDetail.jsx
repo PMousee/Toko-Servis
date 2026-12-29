@@ -9,7 +9,7 @@ function toWaPhone(raw) {
   return digits;
 }
 
-export default function ServiceDetail({ item, technicians = fallbackTechs, onClose, onStep, onReject, onHandover, onSendToKasir }) {
+export default function ServiceDetail({ item, technicians = fallbackTechs, onClose, onStep, onHandover, onSendToKasir }) {
   const ref = useRef(null);
   const techList = technicians?.length ? technicians : fallbackTechs;
   const [message, setMessage] = useState("");
@@ -68,14 +68,12 @@ export default function ServiceDetail({ item, technicians = fallbackTechs, onClo
       },
     ]],
     2: [
-      ["Pelanggan Setuju", "primary", () => runAction(() => onStep(3), "Biaya disetujui, unit masuk tahap pengerjaan.")],
-      ["Pelanggan Menolak", "danger", () => runAction(() => (onReject ? onReject() : onStep(6)))],
       [
         "Kirim Pengingat",
         "secondary full",
         () =>
           openWhatsApp(
-            `Halo ${item.customer}, mengingatkan untuk persetujuan biaya servis ${item.code} (${item.unit}) sebesar ${detail.cost} di NexService.`,
+            `Halo ${item.customer}, mengingatkan untuk persetujuan biaya servis ${item.code} (${item.unit}) sebesar ${detail.cost} di aplikasi NexService.`,
           ),
       ],
     ],
@@ -86,11 +84,11 @@ export default function ServiceDetail({ item, technicians = fallbackTechs, onClo
         "secondary",
         () =>
           openWhatsApp(
-            `Halo ${item.customer}, unit ${item.unit} (${item.code}) sudah selesai diperbaiki dan siap diambil di NexService, Jl. Braga No.50. Total tagihan: ${detail.cost}.`,
+            `Halo ${item.customer}, unit ${item.unit} (${item.code}) sudah selesai diperbaiki dan siap diambil. Silakan bayar di kasir NexService, Jl. Braga No.50. Total tagihan: ${detail.cost}.`,
           ),
       ],
       onSendToKasir
-        ? ["Bayar di Kasir", "primary", () => onSendToKasir(item.code)]
+        ? ["Serahkan di Kasir", "primary", () => onSendToKasir(item.code)]
         : ["Serahkan unit dan bayar", "primary", () => runAction(() => onHandover())],
     ],
   }[step] || [];
@@ -236,6 +234,12 @@ export default function ServiceDetail({ item, technicians = fallbackTechs, onClo
                   />
                 </label>
               </div>
+            )}
+
+            {step === 2 && (
+              <p className="service-dialog__sub">
+                Menunggu pelanggan menyetujui atau menolak biaya melalui halaman Lacak Servis.
+              </p>
             )}
 
             <div className="service-dialog__actions">

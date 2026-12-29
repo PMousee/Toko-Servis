@@ -46,6 +46,7 @@ function mapApiTicket(t) {
   return {
     code: t.code,
     unit: t.unit_name,
+    rawStatus: t.status,
     status,
     statusLabel,
     receivedAt: formatTimeId(t.created_at),
@@ -97,9 +98,11 @@ function mapApiTicket(t) {
       {
         title: "Pengerjaan & Ambil Unit",
         desc:
-          t.status === "siap_diambil" || t.status === "diambil"
-            ? "Unit selesai & siap diambil di Jl. Braga No.50"
-            : "Garansi servis 30 hari setelah selesai",
+          t.status === "diambil"
+            ? "Sudah dibayar di kasir & unit telah diserahkan"
+            : t.status === "siap_diambil"
+              ? "Unit selesai — silakan bayar di kasir & ambil di Jl. Braga No.50"
+              : "Garansi servis 30 hari setelah selesai",
         time:
           logsByStatus.siap_diambil || logsByStatus.diambil
             ? formatTimeId((logsByStatus.diambil || logsByStatus.siap_diambil).created_at)
@@ -369,7 +372,11 @@ export default function Lacak({ store, initialQuery = "" }) {
               {current.status === "ready" && (
                 <div className="lacak-ready-banner">
                   <CheckCircle2 />
-                  <span>Unit sudah selesai dan siap diambil di NexService, Jl. Braga No.50.</span>
+                  <span>
+                    {current.rawStatus === "diambil"
+                      ? "Pembayaran di kasir selesai dan unit telah diserahkan. Garansi servis 30 hari aktif."
+                      : "Unit sudah selesai! Silakan bayar di kasir dan ambil unit di NexService, Jl. Braga No.50."}
+                  </span>
                 </div>
               )}
 

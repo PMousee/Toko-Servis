@@ -102,7 +102,7 @@ function Intake({ onClose, onSave }) {
 }
 
 export default function Service({ store, intake, setIntake, onMenuClick, onSendToKasir }) {
-  const { services: list, technicians, createService, uploadServicePhoto, setStep, rejectService, removeService } = store;
+  const { services: list, technicians, createService, uploadServicePhoto, setStep, removeService } = store;
   const techList = technicians?.length ? technicians : fallbackTechs;
   const [query, setQuery] = useState("");
   const [tech, setTech] = useState("Semua");
@@ -211,10 +211,6 @@ export default function Service({ store, intake, setIntake, onMenuClick, onSendT
           technicians={techList}
           onClose={() => setOpenCode(null)}
           onStep={(step, patch) => setStep(openCode, step, patch)}
-          onReject={async () => {
-            await rejectService(openCode);
-            setOpenCode(null);
-          }}
           onHandover={async () => {
             await removeService(openCode);
             setOpenCode(null);
