@@ -1,0 +1,139 @@
+import { z } from "zod";
+
+export const loginSchema = z.object({
+  email: z.string().trim().email("Format email tidak valid.").transform((v) => v.toLowerCase()),
+  password: z.string().min(6, "Kata sandi minimal 6 karakter."),
+});
+
+export const registerSchema = z.object({
+  name: z.string().trim().min(2, "Nama lengkap minimal 2 karakter.").max(100, "Nama terlalu panjang."),
+  email: z.string().trim().email("Format email tidak valid.").transform((v) => v.toLowerCase()),
+  password: z.string().min(6, "Kata sandi minimal 6 karakter.").max(128, "Kata sandi terlalu panjang."),
+  phone: z
+    .string()
+    .trim()
+    .max(25, "Nomor WhatsApp terlalu panjang.")
+    .optional()
+    .default(""),
+});
+
+export const productCategoryEnum = z.enum(["HP", "Laptop", "Aksesoris", "Sparepart"]);
+export const productConditionEnum = z.enum(["Baru", "Second"]);
+export const paymentMethodEnum = z.enum(["Tunai", "QRIS", "Transfer", "Cicilan"]);
+export const deviceTypeEnum = z.enum(["HP", "Laptop", "Lainnya"]);
+export const serviceStatusEnum = z.enum([
+  "diterima",
+  "dicek_teknisi",
+  "menunggu_persetujuan",
+  "dikerjakan",
+  "siap_diambil",
+  "diambil",
+  "dibatalkan",
+]);
+
+export const createProductSchema = z.object({
+  name: z.string().trim().min(2, "Nama produk minimal 2 karakter.").max(160),
+  category: productCategoryEnum,
+  spec: z.string().trim().min(1, "Deskripsi/spesifikasi wajib diisi.").max(255),
+  description: z.string().trim().max(2000).optional().default(""),
+  condition: productConditionEnum.optional().default("Baru"),
+  price: z.coerce.number().int().positive("Harga jual harus lebih dari 0."),
+  cost_price: z.coerce.number().int().min(0).optional(),
+  stock: z.coerce.number().int().min(0).optional().default(0),
+  warranty_label: z.string().trim().max(100).optional(),
+  warranty_months: z.coerce.number().int().min(0).max(60).optional(),
+  show_in_storefront: z.boolean().optional(),
+});
+
+export const updateProductSchema = z.object({
+  name: z.string().trim().min(2).max(160).optional(),
+  category: productCategoryEnum.optional(),
+  spec: z.string().trim().min(1, "Deskripsi wajib diisi.").max(255).optional(),
+  description: z.string().trim().max(2000).optional(),
+  condition: productConditionEnum.optional(),
+  price: z.coerce.number().int().positive("Harga jual harus lebih dari 0.").optional(),
+  cost_price: z.coerce.number().int().min(0).optional(),
+  warranty_label: z.string().trim().max(100).optional(),
+  show_in_storefront: z.boolean().optional(),
+});
+
+export const restockSchema = z.object({
+  amount: z.coerce.number().int().positive("Jumlah stok masuk harus minimal 1."),
+  note: z.string().trim().max(255).optional().default("Stok masuk"),
+});
+
+export const createServiceSchema = z.object({
+  customer_name: z.string().trim().min(2, "Nama pelanggan minimal 2 karakter.").max(120),
+  customer_phone: z.string().trim().min(8, "Nomor WhatsApp minimal 8 digit.").max(30),
+  device_type: deviceTypeEnum.optional().default("HP"),
+  unit_name: z.string().trim().min(2, "Nama perangkat wajib diisi.").max(160),
+  complaint: z.string().trim().min(2, "Keluhan wajib diisi.").max(1000),
+  delivery_method: z.string().trim().max(100).optional().default("Antar Sendiri ke Toko"),
+  pickup_address: z.string().trim().max(500).optional().default(""),
+  scheduled_date: z
+    .string()
+    .trim()
+    .optional()
+    .nullable()
+    .transform((v) => (v && v.length > 0 ? v : null)),
+  customer_note: z.string().trim().max(1000).optional().default(""),
+  estimated_cost: z.coerce.number().int().min(0).optional().default(0),
+  photo_url: z.string().trim().max(1000).optional().default(""),
+  photo_note: z.string().trim().max(500).optional().default(""),
+});
+
+export const updateServiceSchema = z.object({
+  status: serviceStatusEnum.optional(),
+  step: z.coerce.number().int().min(0).max(6).optional(),
+  technician_name: z.string().trim().max(120).optional(),
+  diagnosis_work: z.string().trim().max(1000).optional(),
+  part_type: z.string().trim().max(100).optional(),
+  final_cost: z.coerce.number().int().min(0).optional(),
+  complaint: z.string().trim().min(2).max(1000).optional(),
+  unit_name: z.string().trim().min(2).max(160).optional(),
+  customer_name: z.string().trim().min(2).max(120).optional(),
+  customer_phone: z.string().trim().min(8).max(30).optional(),
+  note: z.string().trim().max(500).optional(),
+  items: z
+    .array(
+      z.object({
+        label: z.string().trim().min(1),
+        amount: z.coerce.number().int().min(0),
+      }),
+    )
+    .optional(),
+});
+
+export const handoverServiceSchema = z.object({
+  payment_method: paymentMethodEnum.optional().default("Tunai"),
+});
+
+export const trackingDecisionSchema = z.object({
+  code: z.string().trim().min(3, "Kode servis wajib diisi."),
+  decision: z.enum(["approve", "reject"]),
+});
+
+export const createPosSaleSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        product_id: z.coerce.number().int().positive(),
+        qty: z.coerce.number().int().positive("Jumlah barang minimal 1."),
+        variant: z.string().trim().max(80).optional().default("Standar"),
+      }),
+    )
+    .min(1, "Keranjang belanja tidak boleh kosong."),
+  payment_method: paymentMethodEnum,
+  amount_received: z.coerce.number().int().min(0).nullable().optional(),
+  customer_name: z.string().trim().max(120).optional().default("Pelanggan Walk-in"),
+  customer_phone: z.string().trim().max(30).optional().default(""),
+});
+
+export const createOnlineOrderSchema = z.object({
+  product_id: z.coerce.number().int().positive("Produk tidak valid."),
+  qty: z.coerce.number().int().positive("Jumlah minimal 1 unit."),
+  variant: z.string().trim().max(80).optional().default("Standar"),
+  customer_name: z.string().trim().min(2, "Nama lengkap wajib diisi.").max(120),
+  customer_phone: z.string().trim().min(8, "Nomor WhatsApp minimal 8 digit.").max(30),
+  delivery_method: z.string().trim().min(2).max(100).optional().default("Ambil di Toko"),
+});
