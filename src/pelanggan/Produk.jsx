@@ -4,57 +4,6 @@ import ProdukDetail from "./ProdukDetail.jsx";
 
 const FILTERS = ["Semua", "Handphone", "Laptop", "Baru", "Second"];
 
-const CATALOG = [
-  {
-    id: "iphone-13",
-    name: "Apple iPhone 13 | 128GB 256GB",
-    category: "Handphone",
-    condition: "Baru",
-    stockLabel: "Stok Terbatas",
-    stockTone: "limited",
-    spec: 'Chip A15 Bionic, Layar OLED 6.1"',
-    price: 8399000,
-    rating: "4.8",
-    sold: 780,
-  },
-  {
-    id: "lenovo-loq-15",
-    name: "LENOVO LOQ 15IRX11 | Luna Gray",
-    category: "Laptop",
-    condition: "Baru",
-    stockLabel: "Tersedia",
-    stockTone: "available",
-    spec: "Core i7, RTX 4060, RAM 16GB",
-    price: 16799000,
-    rating: "4.9",
-    sold: 320,
-  },
-  {
-    id: "asus-tuf-a15",
-    name: "ASUS TUF Gaming A15 FA506",
-    category: "Laptop",
-    condition: "Second",
-    stockLabel: "Stok Terbatas",
-    stockTone: "limited",
-    spec: "Ryzen 7, RTX 3050, Garansi 3 Bln",
-    price: 9399000,
-    rating: "4.8",
-    sold: 190,
-  },
-  {
-    id: "iphone-15",
-    name: "Apple iPhone 15 | 128GB 256GB",
-    category: "Handphone",
-    condition: "Baru",
-    stockLabel: "Tersedia",
-    stockTone: "available",
-    spec: "USB-C, Dynamic Island, 48MP",
-    price: 12399000,
-    rating: "4.9",
-    sold: 540,
-  },
-];
-
 const BUDGETS = [
   { id: "all", label: "Semua Budget", max: Infinity },
   { id: "10m", label: "Maks. Rp 10 Jt", max: 10000000 },
@@ -62,7 +11,7 @@ const BUDGETS = [
   { id: "20m", label: "Maks. Rp 20 Jt", max: 20000000 },
 ];
 
-const rupiah = (n) => `Rp ${n.toLocaleString("id-ID")}`;
+const rupiah = (n) => `Rp ${Number(n || 0).toLocaleString("id-ID")}`;
 
 function ProductArt({ category }) {
   const Icon = category === "Laptop" ? Laptop : Smartphone;
@@ -73,13 +22,13 @@ function ProductArt({ category }) {
   );
 }
 
-function HelpModal({ onClose, onPick }) {
+function HelpModal({ catalog, onClose, onPick }) {
   const [cat, setCat] = useState("Semua");
   const [cond, setCond] = useState("Semua");
   const [budget, setBudget] = useState("all");
 
   const maxPrice = BUDGETS.find((b) => b.id === budget)?.max ?? Infinity;
-  const recs = CATALOG.filter(
+  const recs = catalog.filter(
     (p) =>
       (cat === "Semua" || p.category === cat) &&
       (cond === "Semua" || p.condition === cond) &&
@@ -195,18 +144,29 @@ function HelpModal({ onClose, onPick }) {
   );
 }
 
-export default function Produk() {
+export default function Produk({ store, user }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("Semua");
   const [helpOpen, setHelpOpen] = useState(false);
-  const [selected, setSelected] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
+
+  const catalog = (store?.products || [])
+    .filter((p) => p.show_in_storefront && ["HP", "Laptop"].includes(p.category))
+    .map((p) => ({
+      ...p,
+      category: p.storefrontCategory || (p.category === "HP" ? "Handphone" : p.category),
+    }));
+
+  const selected = selectedId ? catalog.find((p) => p.id === selectedId) : null;
 
   if (selected) {
     return (
       <ProdukDetail
+        store={store}
+        user={user}
         product={selected}
         onBack={() => {
-          setSelected(null);
+          setSelectedId(null);
           window.scrollTo({ top: 0, behavior: "smooth" });
         }}
       />
@@ -214,7 +174,7 @@ export default function Produk() {
   }
 
   const q = query.trim().toLowerCase();
-  const shown = CATALOG.filter((p) => {
+  const shown = catalog.filter((p) => {
     const matchFilter =
       filter === "Semua" || p.category === filter || p.condition === filter;
     const matchQuery =
@@ -281,7 +241,7 @@ export default function Produk() {
             type="button"
             className="produk-card produk-card--btn"
             onClick={() => {
-              setSelected(item);
+              setSelectedId(item.id);
               window.scrollTo({ top: 0, behavior: "smooth" });
             }}
           >
@@ -317,14 +277,17 @@ export default function Produk() {
       </section>
 
       {shown.length === 0 && (
-        <p className="produk-empty">Produk tidak ditemukan.</p>
+        <p className="produk-empty">
+          {store?.loading ? "Memuat katalog produk..." : "Produk tidak ditemukan."}
+        </p>
       )}
 
       {helpOpen && (
         <HelpModal
+          catalog={catalog}
           onClose={() => setHelpOpen(false)}
           onPick={(item) => {
-            setSelected(item);
+            setSelectedId(item.id);
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
         />

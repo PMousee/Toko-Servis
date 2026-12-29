@@ -1,59 +1,15 @@
 import { useState } from "react";
 import { BellRing, Eye, EyeOff, Laptop, LogOut, ShieldCheck, Smartphone } from "lucide-react";
 
-const DEMO_OTP = "1234"; // OTP contoh: pengiriman asli butuh back end
+const DEMO_OTP = "1234";
 
-const HISTORY = [
-  {
-    id: "#SRV-2048",
-    code: "SRV-2048",
-    type: "Servis",
-    title: "iPhone 13 — Ganti Baterai",
-    meta: "27 Des 2026 · Estimasi Rp 450.000",
-    badge: "Setujui Biaya",
-    tone: "approval",
-  },
-  {
-    id: "#SRV-1892",
-    code: "SRV-1892",
-    type: "Servis",
-    title: "MacBook Air M1 — Bersih Kipas",
-    meta: "12 Des 2026 · Rp 200.000 · Garansi s/d 11 Jan",
-    badge: "Selesai",
-    tone: "done",
-  },
-  {
-    id: "#INV-0941",
-    code: "",
-    type: "Pembelian",
-    title: "ASUS TUF Gaming A15 (Second)",
-    meta: "15 Des 2026 · Rp 9.399.000 · Garansi s/d 15 Mar",
-    badge: "Garansi Toko",
-    tone: "warranty",
-  },
-];
-
-const DEVICES = [
-  {
-    id: "iphone-13",
-    icon: Smartphone,
-    name: "iPhone 13 (128GB)",
-    note: "Servis aktif: #SRV-2048",
-    action: "Lacak",
-    target: "lacak",
-  },
-  {
-    id: "macbook-m1",
-    icon: Laptop,
-    name: "MacBook Air M1 (2020)",
-    note: "Garansi servis aktif",
-    action: "Servis",
-    target: "service",
-  },
-];
-
-function AkunDashboard({ user, onLogout, onTrack, onBook }) {
+function AkunDashboard({ store, user, onLogout, onTrack, onBook }) {
   const [filter, setFilter] = useState("Semua");
+
+  const summary = store?.customerSummary;
+  const stats = summary?.stats || { activeServices: 0, pendingApproval: 0, activeWarranties: 0 };
+  const devices = summary?.devices || [];
+  const history = summary?.history || [];
 
   const initials = (user.name || "P")
     .split(" ")
@@ -62,7 +18,7 @@ function AkunDashboard({ user, onLogout, onTrack, onBook }) {
     .map((w) => w[0].toUpperCase())
     .join("");
 
-  const shownHistory = HISTORY.filter(
+  const shownHistory = history.filter(
     (item) => filter === "Semua" || item.type === filter,
   );
 
@@ -83,7 +39,7 @@ function AkunDashboard({ user, onLogout, onTrack, onBook }) {
                   <span className="akundash-member-badge">Member</span>
                 </div>
                 <p className="akundash-profile__meta">
-                  {user.phone || user.email} · Bandung
+                  {user.phone || user.email} · {user.city || "Bandung"}
                 </p>
               </div>
             </div>
@@ -95,12 +51,14 @@ function AkunDashboard({ user, onLogout, onTrack, onBook }) {
           <div className="akundash-stats">
             <div className="akundash-card akundash-stat">
               <p className="akundash-stat__label">Servis Aktif</p>
-              <p className="akundash-stat__value akundash-stat__value--blue">1 Unit</p>
-              <p className="akundash-stat__note">Perlu persetujuan</p>
+              <p className="akundash-stat__value akundash-stat__value--blue">{stats.activeServices} Unit</p>
+              <p className="akundash-stat__note">
+                {stats.pendingApproval > 0 ? `${stats.pendingApproval} perlu persetujuan` : "Semua terpantau"}
+              </p>
             </div>
             <div className="akundash-card akundash-stat">
               <p className="akundash-stat__label">Garansi Aktif</p>
-              <p className="akundash-stat__value akundash-stat__value--green">2 Kartu</p>
+              <p className="akundash-stat__value akundash-stat__value--green">{stats.activeWarranties} Kartu</p>
               <p className="akundash-stat__note">Toko &amp; Servis</p>
             </div>
           </div>
@@ -113,22 +71,33 @@ function AkunDashboard({ user, onLogout, onTrack, onBook }) {
               </button>
             </div>
             <ul className="akundash-device-list">
-              {DEVICES.map(({ id, icon: Icon, name, note, action, target }) => (
-                <li key={id} className="akundash-device-row">
-                  <Icon className="akundash-device-icon" />
+              {devices.length === 0 ? (
+                <li className="akundash-device-row">
                   <div className="akundash-device-info">
-                    <strong>{name}</strong>
-                    <span>{note}</span>
+                    <span>{store?.loading ? "Memuat perangkat..." : "Belum ada perangkat tercatat."}</span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={target === "lacak" ? onTrack : onBook}
-                    className="akundash-text-btn"
-                  >
-                    {action}
-                  </button>
                 </li>
-              ))}
+              ) : (
+                devices.map(({ id, deviceType, name, note, action, target, code }) => {
+                  const Icon = deviceType === "Laptop" ? Laptop : Smartphone;
+                  return (
+                    <li key={id} className="akundash-device-row">
+                      <Icon className="akundash-device-icon" />
+                      <div className="akundash-device-info">
+                        <strong>{name}</strong>
+                        <span>{note}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={target === "lacak" ? () => onTrack(code) : onBook}
+                        className="akundash-text-btn"
+                      >
+                        {action}
+                      </button>
+                    </li>
+                  );
+                })
+              )}
             </ul>
           </section>
         </aside>
@@ -151,36 +120,44 @@ function AkunDashboard({ user, onLogout, onTrack, onBook }) {
           </div>
 
           <ul className="akundash-history-list">
-            {shownHistory.map((item) => {
-              const inner = (
-                <>
-                  <div className="akundash-tx__info">
-                    <p className="akundash-tx__id">{item.id}</p>
-                    <h3 className="akundash-tx__title">{item.title}</h3>
-                    <p className="akundash-tx__meta">{item.meta}</p>
-                  </div>
-                  <span className={`akundash-badge akundash-badge--${item.tone}`}>
-                    {item.badge}
-                  </span>
-                </>
-              );
+            {shownHistory.length === 0 ? (
+              <li className="akundash-card akundash-tx">
+                <p className="akundash-tx__meta">
+                  {store?.loading ? "Memuat riwayat transaksi..." : "Belum ada riwayat transaksi."}
+                </p>
+              </li>
+            ) : (
+              shownHistory.map((item) => {
+                const inner = (
+                  <>
+                    <div className="akundash-tx__info">
+                      <p className="akundash-tx__id">{item.id}</p>
+                      <h3 className="akundash-tx__title">{item.title}</h3>
+                      <p className="akundash-tx__meta">{item.meta}</p>
+                    </div>
+                    <span className={`akundash-badge akundash-badge--${item.tone}`}>
+                      {item.badge}
+                    </span>
+                  </>
+                );
 
-              return (
-                <li key={item.id}>
-                  {item.type === "Servis" ? (
-                    <button
-                      type="button"
-                      onClick={onTrack}
-                      className="akundash-card akundash-tx akundash-tx--clickable"
-                    >
-                      {inner}
-                    </button>
-                  ) : (
-                    <div className="akundash-card akundash-tx">{inner}</div>
-                  )}
-                </li>
-              );
-            })}
+                return (
+                  <li key={item.id}>
+                    {item.type === "Servis" ? (
+                      <button
+                        type="button"
+                        onClick={() => onTrack(item.code)}
+                        className="akundash-card akundash-tx akundash-tx--clickable"
+                      >
+                        {inner}
+                      </button>
+                    ) : (
+                      <div className="akundash-card akundash-tx">{inner}</div>
+                    )}
+                  </li>
+                );
+              })
+            )}
           </ul>
         </section>
       </div>
@@ -188,17 +165,18 @@ function AkunDashboard({ user, onLogout, onTrack, onBook }) {
   );
 }
 
-export default function Akun({ user, onAuth, onLogout, onHome, onTrack, onBook }) {
+export default function Akun({ store, user, onAuth, onLogout, onHome, onTrack, onBook }) {
   const [mode, setMode] = useState("masuk");
   const [usePassword, setUsePassword] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [form, setForm] = useState({ name: "", phone: "", password: "" });
-  const [otp, setOtp] = useState(null); // null = belum di langkah OTP
+  const [otp, setOtp] = useState(null);
   const [message, setMessage] = useState("");
 
   if (user) {
     return (
       <AkunDashboard
+        store={store}
         user={user}
         onLogout={onLogout}
         onTrack={onTrack}
@@ -214,8 +192,8 @@ export default function Akun({ user, onAuth, onLogout, onHome, onTrack, onBook }
     e.preventDefault();
     if (otp !== null && otp !== DEMO_OTP) return setMessage("Kode OTP salah.");
     const step = otp !== null ? "otp" : withPassword ? "password" : "cek";
-    const error = onAuth(mode, step, form);
-    setMessage(error);
+    const error = onAuth?.(mode, step, form);
+    setMessage(error || "");
     if (!error && step === "cek") setOtp("");
   };
 

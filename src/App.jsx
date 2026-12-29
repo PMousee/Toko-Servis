@@ -11,7 +11,7 @@ import ActionList from "./components/ActionList.jsx";
 import WeeklyChart from "./components/WeeklyChart.jsx";
 import SoldItems from "./components/SoldItems.jsx";
 
-export default function App({ store, onLogout }) {
+export default function App({ store, user, onLogout }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [page, setPage] = useState("DashBoard");
   const [intake, setIntake] = useState(false);
@@ -19,8 +19,17 @@ export default function App({ store, onLogout }) {
 
   return (
     <div className="admin-shell">
-      <Sidebar onLogout={onLogout} isOpen={menuOpen} onClose={() => setMenuOpen(false)}
-        page={page} onNavigate={(next) => { setPage(next); setMenuOpen(false); }} />
+      <Sidebar
+        user={user}
+        onLogout={onLogout}
+        isOpen={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        page={page}
+        onNavigate={(next) => {
+          setPage(next);
+          setMenuOpen(false);
+        }}
+      />
 
       <main className="admin-main">
         {/* Disembunyikan, bukan dilepas, supaya keranjang dan status tidak hilang */}
@@ -37,17 +46,24 @@ export default function App({ store, onLogout }) {
           <Laporan store={store} onMenuClick={() => setMenuOpen(true)} />
         </div>
         <div hidden={page !== "DashBoard"}>
-        <div className="dashboard-container">
-          <Header onMenuClick={() => setMenuOpen(true)} onNewSale={() => setPage("Kasir")} onNewService={() => { setPage("Service"); setIntake(true); }} />
-          <StatsBar store={store} />
+          <div className="dashboard-container">
+            <Header
+              onMenuClick={() => setMenuOpen(true)}
+              onNewSale={() => setPage("Kasir")}
+              onNewService={() => {
+                setPage("Service");
+                setIntake(true);
+              }}
+            />
+            <StatsBar store={store} />
 
-          <div className="dashboard-mid-grid">
-            <ActionList store={store} />
-            <WeeklyChart sales={store.sales} selectedDay={selectedDay} onSelect={setSelectedDay} />
+            <div className="dashboard-mid-grid">
+              <ActionList store={store} />
+              <WeeklyChart sales={store.sales} selectedDay={selectedDay} onSelect={setSelectedDay} />
+            </div>
+
+            <SoldItems dayLabel={selectedDay} sales={store.sales} />
           </div>
-
-          <SoldItems dayLabel={selectedDay} sales={store.sales} />
-        </div>
         </div>
       </main>
     </div>

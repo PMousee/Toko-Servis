@@ -11,7 +11,7 @@ import {
   Package,
 } from "lucide-react";
 
-const ISSUES = {
+const DEFAULT_ISSUES = {
   HP: [
     { id: "layar", label: "Layar Pecah", price: 450000 },
     { id: "baterai", label: "Baterai Drop", price: 250000 },
@@ -56,7 +56,7 @@ const WHY_ITEMS = [
   [Award, "Garansi Servis 30 Hari", "Sparepart Original atau OEM tertulis jelas."],
 ];
 
-const rupiah = (n) => `Rp ${n.toLocaleString("id-ID")}`;
+const rupiah = (n) => `Rp ${Number(n || 0).toLocaleString("id-ID")}`;
 
 export default function BookingService({ store, user, onTrack, onHome }) {
   const [step, setStep] = useState(1);
@@ -71,9 +71,11 @@ export default function BookingService({ store, user, onTrack, onHome }) {
   const [phone, setPhone] = useState(user?.phone || "");
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [createdCode, setCreatedCode] = useState("");
 
-  const issueList = ISSUES[device];
+  const catalogIssues = store?.customerSummary?.servicePrices?.[device];
+  const issueList = catalogIssues?.length ? catalogIssues : DEFAULT_ISSUES[device];
   const pickedObjects = issueList.filter((i) => selectedIssues.includes(i.id));
   const hasCheckFirst = pickedObjects.some((i) => i.price === 0);
   const estimateTotal = pickedObjects.reduce((sum, i) => sum + i.price, 0);
@@ -112,8 +114,9 @@ export default function BookingService({ store, user, onTrack, onHome }) {
     setStep((s) => Math.min(4, s + 1));
   };
 
-  const submitBooking = (e) => {
+  const submitBooking = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     setError("");
     if (!customerName.trim() || !phone.trim()) {
       return setError("Nama lengkap dan nomor WhatsApp wajib diisi.");
@@ -126,34 +129,26 @@ export default function BookingService({ store, user, onTrack, onHome }) {
       .filter(Boolean)
       .join(", ");
 
-    const nextNo = store?.services?.length
-      ? Math.max(...store.services.map((s) => Number(s.code.replace(/\D/g, "")) || 0)) + 1
-      : 2040;
-    const code = `SRV-${String(nextNo).padStart(4, "0")}`;
-    const costLabel = estimateTotal > 0 ? `RP ${estimateTotal.toLocaleString("id-ID")}` : "-";
-
-    if (store?.setServices) {
-      store.setServices((prev) => [
-        ...prev,
-        {
-          step: 0,
-          code,
-          unit: model.trim(),
-          customer: customerName.trim(),
-          detail: {
-            phone: phone.trim(),
-            complaint: complaintText,
-            photo: "",
-            technician: "-",
-            work: note.trim() ? `${delivery} — ${note.trim()}` : delivery,
-            cost: costLabel,
-            times: [],
-          },
-        },
-      ]);
+    setSubmitting(true);
+    try {
+      const res = await store.createService({
+        customer_name: customerName.trim(),
+        customer_phone: phone.trim(),
+        device_type: device,
+        unit_name: model.trim(),
+        complaint: complaintText,
+        delivery_method: delivery,
+        pickup_address: address.trim(),
+        scheduled_date: schedule || null,
+        customer_note: note.trim(),
+        estimated_cost: estimateTotal,
+      });
+      setCreatedCode(res.code || res.ticket?.code || "SRV");
+    } catch (err) {
+      setError(err.message || "Gagal mengirim booking servis.");
+    } finally {
+      setSubmitting(false);
     }
-
-    setCreatedCode(code);
   };
 
   const progress = createdCode ? 100 : (step / 4) * 100;
@@ -205,7 +200,7 @@ export default function BookingService({ store, user, onTrack, onHome }) {
                 </div>
               </dl>
               <div className="booking-actions booking-actions--center">
-                <button type="button" onClick={onTrack} className="booking-btn booking-btn--ghost">
+                <button type="button" onClick={() => onTrack(createdCode)} className="booking-btn booking-btn--ghost">
                   Lacak Servis
                 </button>
                 <button type="button" onClick={onHome} className="booking-btn booking-btn--primary">
@@ -358,6 +353,7 @@ export default function BookingService({ store, user, onTrack, onHome }) {
                     Nama Lengkap
                     <input
                       required
+                      disabled={submitting}
                       value={customerName}
                       onChange={(e) => {
                         setCustomerName(e.target.value);
@@ -372,6 +368,7 @@ export default function BookingService({ store, user, onTrack, onHome }) {
                     <input
                       required
                       type="tel"
+                      disabled={submitting}
                       value={phone}
                       onChange={(e) => {
                         setPhone(e.target.value);
@@ -385,6 +382,7 @@ export default function BookingService({ store, user, onTrack, onHome }) {
                     Catatan Tambahan (Opsional)
                     <textarea
                       rows={2}
+                      disabled={submitting}
                       value={note}
                       onChange={(e) => setNote(e.target.value)}
                       placeholder="Contoh: PIN layar, waktu hubungi terbaik..."
@@ -418,6 +416,7 @@ export default function BookingService({ store, user, onTrack, onHome }) {
                 {step > 1 ? (
                   <button
                     type="button"
+                    disabled={submitting}
                     onClick={() => {
                       setError("");
                       setStep((s) => s - 1);
@@ -443,8 +442,8 @@ export default function BookingService({ store, user, onTrack, onHome }) {
                         : "Lanjut ke Data Diri"}
                   </button>
                 ) : (
-                  <button type="submit" className="booking-btn booking-btn--primary">
-                    Konfirmasi Booking
+                  <button type="submit" disabled={submitting} className="booking-btn booking-btn--primary">
+                    {submitting ? "Mengirim..." : "Konfirmasi Booking"}
                   </button>
                 )}
               </div>

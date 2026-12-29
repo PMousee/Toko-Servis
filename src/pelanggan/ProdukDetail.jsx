@@ -15,74 +15,38 @@ import {
   X,
 } from "lucide-react";
 
-const rupiah = (n) => `Rp ${n.toLocaleString("id-ID")}`;
+const rupiah = (n) => `Rp ${Number(n || 0).toLocaleString("id-ID")}`;
 
-const EXTRA_INFO = {
-  "iphone-13": {
-    variants: ["128GB", "256GB"],
-    warranty: "Garansi Resmi 12 Bulan",
-    stockCount: 4,
-    desc: "Apple iPhone 13 dengan chip A15 Bionic super cepat, layar Super Retina XDR OLED 6.1 inci yang tajam, dan kamera ganda 12MP untuk hasil foto jernih di berbagai kondisi cahaya.",
-    specs: [
-      ["Layar", '6.1" Super Retina XDR OLED'],
-      ["Chipset", "Apple A15 Bionic"],
-      ["Kamera", "Dual 12MP (Wide + Ultra Wide)"],
-      ["Kondisi", "Baru, segel / fullset original"],
-      ["Garansi", "12 Bulan NexService / Resmi"],
-    ],
-  },
-  "lenovo-loq-15": {
-    variants: ["16GB / 512GB", "16GB / 1TB"],
-    warranty: "Garansi Resmi 24 Bulan",
-    stockCount: 7,
-    desc: "Laptop gaming & produktivitas bertenaga dengan prosesor Intel Core i7 dan GPU NVIDIA RTX 4060. Cocok untuk gaming berat, editing video, dan rendering 3D.",
-    specs: [
-      ["Prosesor", "Intel Core i7"],
-      ["Grafis", "NVIDIA GeForce RTX 4060"],
-      ["RAM", "16GB DDR5"],
-      ["Warna", "Luna Gray"],
-      ["Garansi", "24 Bulan Resmi Lenovo"],
-    ],
-  },
-  "asus-tuf-a15": {
-    variants: ["8GB / 512GB", "16GB / 512GB"],
-    warranty: "Garansi Toko 3 Bulan",
-    stockCount: 2,
-    desc: "ASUS TUF Gaming A15 second mulus siap pakai, sudah melewati pengecekan teknisi NexService. Performa kencang dengan Ryzen 7 dan RTX 3050.",
-    specs: [
-      ["Prosesor", "AMD Ryzen 7"],
-      ["Grafis", "NVIDIA GeForce RTX 3050"],
-      ["Kondisi", "Second mulus, sudah QC teknisi"],
-      ["Kelengkapan", "Unit + charger original"],
-      ["Garansi", "3 Bulan Toko NexService"],
-    ],
-  },
-  "iphone-15": {
-    variants: ["128GB", "256GB"],
-    warranty: "Garansi Resmi 12 Bulan",
-    stockCount: 9,
-    desc: "Apple iPhone 15 hadir dengan port USB-C, fitur Dynamic Island, dan kamera utama 48MP yang detail. Pilihan ideal untuk upgrade harian maupun konten.",
-    specs: [
-      ["Layar", '6.1" Super Retina XDR OLED'],
-      ["Fitur Utama", "Dynamic Island, USB-C"],
-      ["Kamera", "48MP Main + 12MP Ultra Wide"],
-      ["Kondisi", "Baru, fullset original"],
-      ["Garansi", "12 Bulan NexService / Resmi"],
-    ],
-  },
-};
-
-function BuyModal({ product, variant, qty, onClose }) {
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+function BuyModal({ store, user, product, variant, qty, onClose }) {
+  const [name, setName] = useState(user?.name || "");
+  const [phone, setPhone] = useState(user?.phone || "");
   const [method, setMethod] = useState("Ambil di Toko");
-  const [done, setDone] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [order, setOrder] = useState(null);
 
   const total = product.price * qty;
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-    setDone(true);
+    if (submitting) return;
+    setError("");
+    setSubmitting(true);
+    try {
+      const res = await store.createOrder({
+        product_id: product.id,
+        qty,
+        variant,
+        customer_name: name.trim(),
+        customer_phone: phone.trim(),
+        delivery_method: method,
+      });
+      setOrder(res.order || { invoice_code: "Tercatat" });
+    } catch (err) {
+      setError(err.message || "Gagal membuat pesanan.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -97,20 +61,20 @@ function BuyModal({ product, variant, qty, onClose }) {
         <div className="produk-modal__header">
           <div>
             <h2 id="beli-produk-title" className="produk-modal__title">
-              {done ? "Pesanan Dicatat" : "Konfirmasi Pembelian"}
+              {order ? "Pesanan Dicatat" : "Konfirmasi Pembelian"}
             </h2>
             <p className="produk-modal__subtitle">
-              {done
-                ? "Admin NexService akan segera menghubungi nomor WhatsApp kamu."
+              {order
+                ? `Invoice #${order.invoice_code} — Admin NexService akan segera menghubungi nomor WhatsApp kamu.`
                 : `${product.name} · ${variant} · ${qty} unit`}
             </p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Tutup" className="produk-modal__close">
+          <button type="button" onClick={onClose} aria-label="Tutup" className="produk-modal__close" disabled={submitting}>
             <X />
           </button>
         </div>
 
-        {done ? (
+        {order ? (
           <div className="pdetail-done">
             <CheckCircle2 className="pdetail-done__icon" />
             <p className="pdetail-done__summary">
@@ -129,6 +93,7 @@ function BuyModal({ product, variant, qty, onClose }) {
               Nama Lengkap
               <input
                 required
+                disabled={submitting}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Nama kamu"
@@ -140,6 +105,7 @@ function BuyModal({ product, variant, qty, onClose }) {
               <input
                 required
                 type="tel"
+                disabled={submitting}
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="0812xxxxxxxx"
@@ -153,6 +119,7 @@ function BuyModal({ product, variant, qty, onClose }) {
                   <button
                     key={opt}
                     type="button"
+                    disabled={submitting}
                     onClick={() => setMethod(opt)}
                     className={`produk-chip produk-chip--bordered ${method === opt ? "produk-chip--active" : ""}`}
                   >
@@ -165,8 +132,9 @@ function BuyModal({ product, variant, qty, onClose }) {
               <span>Total Harga ({qty} unit)</span>
               <strong>{rupiah(total)}</strong>
             </div>
-            <button type="submit" className="pdetail-btn pdetail-btn--buy pdetail-btn--full">
-              Buat Pesanan
+            {error && <p role="alert" className="booking-error">{error}</p>}
+            <button type="submit" disabled={submitting} className="pdetail-btn pdetail-btn--buy pdetail-btn--full">
+              {submitting ? "Memproses..." : "Buat Pesanan"}
             </button>
           </form>
         )}
@@ -175,20 +143,20 @@ function BuyModal({ product, variant, qty, onClose }) {
   );
 }
 
-export default function ProdukDetail({ product, onBack }) {
-  const info = EXTRA_INFO[product.id] ?? {
-    variants: ["Standar"],
-    warranty: "Garansi Toko",
-    stockCount: 5,
-    desc: product.spec,
-    specs: [
-      ["Kategori", product.category],
-      ["Kondisi", product.condition],
-      ["Spesifikasi", product.spec],
-    ],
-  };
+export default function ProdukDetail({ store, user, product, onBack }) {
+  const variants = Array.isArray(product.variants) && product.variants.length > 0 ? product.variants : ["Standar"];
+  const stockCount = Number(product.stockCount ?? product.stock ?? 0);
+  const warranty = product.warranty || "Garansi Toko";
+  const desc = product.description || product.spec || "";
+  const specs = Array.isArray(product.specs) && product.specs.length > 0
+    ? product.specs
+    : [
+        ["Kategori", product.category],
+        ["Kondisi", product.condition],
+        ["Spesifikasi", product.spec],
+      ];
 
-  const [variant, setVariant] = useState(info.variants[0]);
+  const [variant, setVariant] = useState(variants[0]);
   const [qty, setQty] = useState(1);
   const [activeThumb, setActiveThumb] = useState(0);
   const [buyOpen, setBuyOpen] = useState(false);
@@ -250,18 +218,18 @@ export default function ProdukDetail({ product, onBack }) {
             <span>|</span>
             <span>{product.sold} Terjual</span>
             <span>|</span>
-            <span>Stok: {info.stockCount} unit</span>
+            <span>Stok: {stockCount} unit</span>
           </div>
 
           <div className="pdetail-price-box">
             <p className="pdetail-price">{rupiah(product.price)}</p>
-            <p className="pdetail-warranty">{info.warranty}</p>
+            <p className="pdetail-warranty">{warranty}</p>
           </div>
 
           <div className="pdetail-option">
             <span className="pdetail-option__label">Varian</span>
             <div className="produk-chips">
-              {info.variants.map((v) => (
+              {variants.map((v) => (
                 <button
                   key={v}
                   type="button"
@@ -289,14 +257,14 @@ export default function ProdukDetail({ product, onBack }) {
                 <span>{qty}</span>
                 <button
                   type="button"
-                  onClick={() => setQty((n) => Math.min(info.stockCount, n + 1))}
-                  disabled={qty >= info.stockCount}
+                  onClick={() => setQty((n) => Math.min(Math.max(1, stockCount), n + 1))}
+                  disabled={qty >= stockCount}
                   aria-label="Tambah jumlah"
                 >
                   <Plus />
                 </button>
               </div>
-              <span className="pdetail-qty__note">Tersisa {info.stockCount} unit</span>
+              <span className="pdetail-qty__note">Tersisa {stockCount} unit</span>
             </div>
           </div>
 
@@ -304,8 +272,13 @@ export default function ProdukDetail({ product, onBack }) {
             <button type="button" onClick={askStock} className="pdetail-btn pdetail-btn--ask">
               <MessageSquareText /> Tanya Stock ke Admin
             </button>
-            <button type="button" onClick={() => setBuyOpen(true)} className="pdetail-btn pdetail-btn--buy">
-              <ShoppingBag /> Beli Sekarang
+            <button
+              type="button"
+              disabled={stockCount === 0}
+              onClick={() => setBuyOpen(true)}
+              className="pdetail-btn pdetail-btn--buy"
+            >
+              <ShoppingBag /> {stockCount === 0 ? "Stok Habis" : "Beli Sekarang"}
             </button>
           </div>
 
@@ -326,7 +299,7 @@ export default function ProdukDetail({ product, onBack }) {
       <section className="pdetail-desc-card">
         <h2 className="pdetail-section-title">Spesifikasi Produk</h2>
         <dl className="pdetail-specs">
-          {info.specs.map(([label, value]) => (
+          {specs.map(([label, value]) => (
             <div key={label} className="pdetail-specs__row">
               <dt>{label}</dt>
               <dd>{value}</dd>
@@ -335,11 +308,13 @@ export default function ProdukDetail({ product, onBack }) {
         </dl>
 
         <h2 className="pdetail-section-title pdetail-section-title--spaced">Deskripsi Produk</h2>
-        <p className="pdetail-desc">{info.desc}</p>
+        <p className="pdetail-desc">{desc}</p>
       </section>
 
       {buyOpen && (
         <BuyModal
+          store={store}
+          user={user}
           product={product}
           variant={variant}
           qty={qty}

@@ -4,13 +4,42 @@ import { useState } from "react";
 export default function Login({ onLogin, onRegister }) {
   const [register, setRegister] = useState(false);
   const [error, setError] = useState("");
-  const submit = (e) => {
+  const [success, setSuccess] = useState("");
+  const [prefillEmail, setPrefillEmail] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const submit = async (e) => {
     e.preventDefault();
-    const data = Object.fromEntries(new FormData(e.currentTarget));
-    const result = register
-      ? onRegister({ name: data.name, email: data.email, password: data.password })
-      : onLogin({ email: data.email, password: data.password });
-    setError(result || "");
+    if (submitting) return;
+    setError("");
+    setSuccess("");
+    setSubmitting(true);
+
+    try {
+      const data = Object.fromEntries(new FormData(e.currentTarget));
+      if (register) {
+        const result = await onRegister({
+          name: data.name,
+          email: data.email,
+          phone: data.phone || "",
+          password: data.password,
+        });
+        if (result?.ok) {
+          setPrefillEmail(result.email || data.email || "");
+          setRegister(false);
+          setSuccess(result.message || "Pendaftaran berhasil! Silakan masuk dengan akun Anda.");
+        } else {
+          setError(typeof result === "string" ? result : result?.message || "Gagal mendaftar.");
+        }
+      } else {
+        const result = await onLogin({ email: data.email, password: data.password });
+        if (result && !result.ok) {
+          setError(typeof result === "string" ? result : result.message || "Email atau kata sandi salah.");
+        }
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -47,22 +76,40 @@ export default function Login({ onLogin, onRegister }) {
             <p className="login-form__subtitle">{register ? "Daftar untuk mulai menggunakan layanan." : "Masuk untuk melanjutkan ke dashboard Anda."}</p>
           </div>
           {register && (
-            <label className="login-form__label">
-              Nama lengkap
-              <input name="name" required autoComplete="name" className="login-form__input" placeholder="Nama Anda" />
-            </label>
+            <>
+              <label className="login-form__label">
+                Nama lengkap
+                <input name="name" required autoComplete="name" className="login-form__input" placeholder="Nama Anda" disabled={submitting} />
+              </label>
+              <label className="login-form__label">
+                Nomor WhatsApp
+                <input name="phone" type="tel" autoComplete="tel" className="login-form__input" placeholder="0812xxxxxxxx" disabled={submitting} />
+              </label>
+            </>
           )}
           <label className="login-form__label">
             Email
-            <input name="email" type="email" required autoComplete="email" className="login-form__input" placeholder="nama@email.com" />
+            <input name="email" type="email" required defaultValue={!register ? prefillEmail : ""} autoComplete="email" className="login-form__input" placeholder="nama@email.com" disabled={submitting} />
           </label>
           <label className="login-form__label">
             Kata sandi
-            <input name="password" type="password" required minLength={6} autoComplete={register ? "new-password" : "current-password"} className="login-form__input" placeholder="Minimal 6 karakter" />
+            <input name="password" type="password" required minLength={6} autoComplete={register ? "new-password" : "current-password"} className="login-form__input" placeholder="Minimal 6 karakter" disabled={submitting} />
           </label>
           {error && <p role="alert" className="login-form__error">{error}</p>}
-          <button className="login-form__submit">{register ? "Daftar sebagai pelanggan" : "Masuk"}</button>
-          <button type="button" onClick={() => { setRegister(!register); setError(""); }} className="login-form__switch">
+          {success && <p role="status" className="login-form__demo">{success}</p>}
+          <button className="login-form__submit" disabled={submitting}>
+            {submitting ? "Memproses..." : register ? "Daftar sebagai pelanggan" : "Masuk"}
+          </button>
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => {
+              setRegister(!register);
+              setError("");
+              setSuccess("");
+            }}
+            className="login-form__switch"
+          >
             {register ? "Sudah punya akun? Masuk" : "Belum punya akun? Daftar"}
           </button>
           {!register && (

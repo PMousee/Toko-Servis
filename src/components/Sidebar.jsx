@@ -22,7 +22,7 @@ function NavButton({ label, icon: Icon, active, onClick }) {
   );
 }
 
-export default function Sidebar({ isOpen, onClose, page, onNavigate, onLogout }) {
+export default function Sidebar({ user, isOpen, onClose, page, onNavigate, onLogout }) {
   return (
     <>
       {/* Overlay (mobile) */}
@@ -47,14 +47,18 @@ export default function Sidebar({ isOpen, onClose, page, onNavigate, onLogout })
         {/* Navigasi */}
         <nav className="sidebar__nav">
           {navItems.map((item) => (
-            <NavButton key={item.label} {...item} active={page === item.label}
-              onClick={() => ["DashBoard", "Kasir", "Service", "Stock", "Laporan"].includes(item.label) && onNavigate(item.label)} />
+            <NavButton
+              key={item.label}
+              {...item}
+              active={page === item.label}
+              onClick={() => ["DashBoard", "Kasir", "Service", "Stock", "Laporan"].includes(item.label) && onNavigate(item.label)}
+            />
           ))}
         </nav>
 
         {/* Kasir yang login */}
         <div className="sidebar__footer">
-          <p>Masuk Sebagai Admin</p>
+          <p>Masuk Sebagai {user?.name || "Admin"}</p>
           <button type="button" onClick={onLogout} className="sidebar__logout">Keluar</button>
         </div>
       </aside>

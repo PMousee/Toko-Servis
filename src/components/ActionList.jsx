@@ -27,11 +27,11 @@ export default function ActionList({ store }) {
 
   const [openCode, setOpenCode] = useState(null);
   const [page, setPage] = useState(1);
-  const { services, products, setStep, removeService } = store;
+  const { services, products, technicians, setStep, rejectService, removeService } = store;
 
   const labels = { 2: "Menunggu Persetujuan Biaya", 3: "Sedang Dikerjakan", 4: "Siap Diambil" };
   const list = services
-    .filter((s) => s.step >= 2)
+    .filter((s) => s.step >= 2 && s.step <= 4)
     .sort((a, b) => a.step - b.step)
     .map((s) => ({
       id: s.code,
@@ -90,14 +90,28 @@ export default function ActionList({ store }) {
         ))}
 
         {items.length === 0 && (
-          <li className="action-list__empty">Tidak ada tindakan.</li>
+          <li className="action-list__empty">
+            {store.loading ? "Memuat data..." : "Tidak ada tindakan."}
+          </li>
         )}
       </ul>
 
       {opened && (
-        <ServiceDetail key={opened.code} item={opened} onClose={() => setOpenCode(null)}
+        <ServiceDetail
+          key={opened.code}
+          item={opened}
+          technicians={technicians}
+          onClose={() => setOpenCode(null)}
           onStep={(step, patch) => setStep(openCode, step, patch)}
-          onHandover={() => { removeService(openCode); setOpenCode(null); }} />
+          onReject={async () => {
+            await rejectService(openCode);
+            setOpenCode(null);
+          }}
+          onHandover={async () => {
+            await removeService(openCode);
+            setOpenCode(null);
+          }}
+        />
       )}
 
       {/* Pagination */}

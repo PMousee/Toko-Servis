@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Camera,
   Check,
@@ -7,180 +7,210 @@ import {
   Search,
   Smartphone,
 } from "lucide-react";
+import { formatTimeId, STATUS_LABELS, STATUS_TO_STEP } from "../lib/api/mappers.js";
 
-const SAMPLE_TICKETS = [
-  {
-    code: "SRV-2048",
-    pillLabel: "#SRV-2048 (Perlu Setuju)",
-    unit: "iPhone 13 (128GB)",
-    phone: "081234567890",
-    status: "approval", // "approval" | "progress" | "ready" | "rejected"
-    statusLabel: "Setujui Biaya",
-    receivedAt: "27 Des, 10:15",
-    estimateDone: "Hari ini, 17:30",
-    technician: "Teknisi Raka",
-    partType: "Sparepart Original",
-    items: [
-      ["Ganti Baterai Original iPhone 13", 420000],
-      ["Pembersihan & Seal Waterproof", 30000],
-    ],
-    total: 450000,
-    photoNote:
-      "Catatan penerimaan: Layar depan utuh tanpa retak, baterai health 74%, tombol volume & port charger berfungsi normal.",
-    steps: [
-      { title: "Unit Diterima", desc: "Tanda terima & foto kondisi unit dibuat", time: "10:15", state: "done" },
-      { title: "Unit Dicek Teknisi", desc: "Diagnosa selesai oleh Teknisi Raka", time: "11:40", state: "done" },
-      { title: "Setujui Biaya", desc: "Menunggu konfirmasi biaya final Rp 450.000", time: "Aktif", state: "active" },
-      { title: "Pengerjaan & Ambil Unit", desc: "Garansi servis 30 hari setelah selesai", time: "-", state: "pending" },
-    ],
-  },
-  {
-    code: "SRV-1892",
-    pillLabel: "#SRV-1892 (Siap Ambil)",
-    unit: "ASUS TUF Gaming A15",
-    phone: "081298765432",
-    status: "ready",
-    statusLabel: "Siap Ambil",
-    receivedAt: "25 Des, 14:20",
-    estimateDone: "Selesai, 16:00",
-    technician: "Teknisi Dearly",
-    partType: "Sparepart Original",
-    items: [
-      ["Cleaning & Ganti Thermal Paste", 200000],
-      ["Pengecekan Kipas & Port", 50000],
-    ],
-    total: 250000,
-    photoNote:
-      "Catatan penerimaan: Bodi mulus, layar normal, suhu cepat panas saat bermain game.",
-    steps: [
-      { title: "Unit Diterima", desc: "Tanda terima & foto kondisi unit dibuat", time: "14:20", state: "done" },
-      { title: "Unit Dicek Teknisi", desc: "Diagnosa selesai oleh Teknisi Dearly", time: "15:10", state: "done" },
-      { title: "Setujui Biaya", desc: "Biaya final Rp 250.000 telah disetujui", time: "15:35", state: "done" },
-      { title: "Pengerjaan & Ambil Unit", desc: "Unit selesai & siap diambil di Jl. Braga No.50", time: "Aktif", state: "done" },
-    ],
-  },
+const DEFAULT_PILLS = [
+  { code: "SRV-2048", pillLabel: "#SRV-2048 (Perlu Setuju)" },
+  { code: "SRV-1892", pillLabel: "#SRV-1892 (Siap Ambil)" },
 ];
 
-const rupiah = (n) => `Rp ${n.toLocaleString("id-ID")}`;
+const rupiah = (n) => `Rp ${Number(n || 0).toLocaleString("id-ID")}`;
 
-function mapStoreTicket(s) {
-  const numericCost = Number(String(s.detail?.cost || "").replace(/\D/g, "")) || 0;
+function mapApiTicket(t) {
+  if (!t) return null;
+  const step = STATUS_TO_STEP[t.status] ?? 0;
   const statusMap = {
-    0: ["received", "Diterima"],
-    1: ["checking", "Dicek Teknisi"],
-    2: ["approval", "Setujui Biaya"],
-    3: ["progress", "Dikerjakan"],
-    4: ["ready", "Siap Ambil"],
+    diterima: ["received", "Diterima"],
+    dicek_teknisi: ["checking", "Dicek Teknisi"],
+    menunggu_persetujuan: ["approval", "Setujui Biaya"],
+    dikerjakan: ["progress", "Dikerjakan"],
+    siap_diambil: ["ready", "Siap Ambil"],
+    diambil: ["ready", "Selesai"],
+    dibatalkan: ["rejected", "Ditolak"],
   };
-  const [status, statusLabel] = statusMap[s.step] ?? ["received", "Diterima"];
-  const stepStates = (idx) => (idx < s.step ? "done" : idx === s.step ? "active" : "pending");
-  const isReady = s.step >= 4;
+  const [status, statusLabel] = statusMap[t.status] ?? ["received", STATUS_LABELS[t.status] || "Diterima"];
+  const logsByStatus = {};
+  for (const log of t.logs || []) {
+    logsByStatus[log.status] = log;
+  }
+
+  const total = Number(t.final_cost || t.estimated_cost || 0);
+  const items =
+    Array.isArray(t.items) && t.items.length > 0
+      ? t.items.map((i) => [i.label, Number(i.amount || 0)])
+      : [[t.diagnosis_work || t.complaint || "Pengecekan unit", total]];
+
+  const stepState = (idx) => {
+    if (t.status === "dibatalkan") return idx < 2 ? "done" : idx === 2 ? "active" : "pending";
+    if (t.status === "diambil" || t.status === "siap_diambil") return "done";
+    if (idx < step) return "done";
+    if (idx === step) return "active";
+    return "pending";
+  };
 
   return {
-    code: s.code,
-    unit: s.unit,
-    phone: s.detail?.phone || "-",
+    code: t.code,
+    unit: t.unit_name,
     status,
     statusLabel,
-    receivedAt: s.detail?.times?.[0] || "Hari ini",
-    estimateDone: isReady ? "Selesai" : "Menunggu konfirmasi",
-    technician: s.detail?.technician && s.detail.technician !== "-" ? `Teknisi ${s.detail.technician}` : "Belum ditentukan",
-    partType: "Cek Diagnosa",
-    items: [[s.detail?.complaint || "Pengecekan unit", numericCost]],
-    total: numericCost,
-    photo: s.detail?.photo || "",
-    photoNote: `Catatan penerimaan: ${s.detail?.complaint || "Unit diterima untuk pengecekan."}`,
+    receivedAt: formatTimeId(t.created_at),
+    estimateDone:
+      t.status === "siap_diambil" || t.status === "diambil"
+        ? `Selesai, ${formatTimeId(t.completed_at || t.handed_over_at)}`
+        : t.status === "dibatalkan"
+          ? "Dibatalkan"
+          : "Menunggu konfirmasi",
+    technician:
+      t.technician_name && t.technician_name !== "-"
+        ? `Teknisi ${t.technician_name}`
+        : "Belum ditentukan",
+    partType: t.part_type || "Cek Diagnosa",
+    items,
+    total,
+    photo: t.photo_url || "",
+    photoNote: t.photo_note || `Catatan penerimaan: ${t.complaint || "Unit diterima untuk pengecekan."}`,
     steps: [
-      { title: "Unit Diterima", desc: "Tanda terima & foto kondisi unit dibuat", time: s.detail?.times?.[0] || "-", state: stepStates(0) },
-      { title: "Unit Dicek Teknisi", desc: s.detail?.technician && s.detail.technician !== "-" ? `Ditangani oleh ${s.detail.technician}` : "Menunggu giliran pengecekan", time: s.detail?.times?.[1] || (s.step === 1 ? "Aktif" : "-"), state: stepStates(1) },
-      { title: "Setujui Biaya", desc: numericCost ? `Konfirmasi biaya final ${rupiah(numericCost)}` : "Menunggu estimasi biaya", time: s.step === 2 ? "Aktif" : "-", state: stepStates(2) },
-      { title: "Pengerjaan & Ambil Unit", desc: "Garansi servis 30 hari setelah selesai", time: s.step >= 3 ? "Aktif" : "-", state: s.step >= 4 ? "done" : s.step === 3 ? "active" : "pending" },
+      {
+        title: "Unit Diterima",
+        desc: logsByStatus.diterima?.note || "Tanda terima & foto kondisi unit dibuat",
+        time: logsByStatus.diterima ? formatTimeId(logsByStatus.diterima.created_at) : formatTimeId(t.created_at),
+        state: stepState(0),
+      },
+      {
+        title: "Unit Dicek Teknisi",
+        desc:
+          logsByStatus.dicek_teknisi?.note ||
+          (t.technician_name && t.technician_name !== "-"
+            ? `Diagnosa oleh Teknisi ${t.technician_name}`
+            : "Menunggu giliran pengecekan"),
+        time: logsByStatus.dicek_teknisi ? formatTimeId(logsByStatus.dicek_teknisi.created_at) : step === 1 ? "Aktif" : "-",
+        state: stepState(1),
+      },
+      {
+        title: "Setujui Biaya",
+        desc:
+          logsByStatus.menunggu_persetujuan?.note ||
+          (total > 0 ? `Konfirmasi biaya final ${rupiah(total)}` : "Menunggu estimasi biaya"),
+        time:
+          step > 2 && t.status !== "dibatalkan"
+            ? formatTimeId(logsByStatus.dikerjakan?.created_at || logsByStatus.menunggu_persetujuan?.created_at)
+            : step === 2
+              ? "Aktif"
+              : "-",
+        state: stepState(2),
+      },
+      {
+        title: "Pengerjaan & Ambil Unit",
+        desc:
+          t.status === "siap_diambil" || t.status === "diambil"
+            ? "Unit selesai & siap diambil di Jl. Braga No.50"
+            : "Garansi servis 30 hari setelah selesai",
+        time:
+          logsByStatus.siap_diambil || logsByStatus.diambil
+            ? formatTimeId((logsByStatus.diambil || logsByStatus.siap_diambil).created_at)
+            : step === 3
+              ? "Aktif"
+              : "-",
+        state: step >= 4 && t.status !== "dibatalkan" ? "done" : step === 3 ? "active" : "pending",
+      },
     ],
   };
 }
 
 export default function Lacak({ store, initialQuery = "" }) {
-  const [samples, setSamples] = useState(SAMPLE_TICKETS);
-  const [query, setQuery] = useState(initialQuery || "SRV-2048");
-  const [activeCode, setActiveCode] = useState(initialQuery ? initialQuery.toUpperCase() : "SRV-2048");
+  const myTickets = (store?.customerSummary?.history || [])
+    .filter((h) => h.type === "Servis" && h.code)
+    .slice(0, 3)
+    .map((h) => ({ code: h.code, pillLabel: `#${h.code} (${h.badge})` }));
+
+  const pills = myTickets.length > 0 ? myTickets : DEFAULT_PILLS;
+  const defaultCode = initialQuery || pills[0]?.code || "SRV-2048";
+
+  const [query, setQuery] = useState(defaultCode);
+  const [activeCode, setActiveCode] = useState(defaultCode);
+  const [current, setCurrent] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [actionMsg, setActionMsg] = useState("");
+  const [deciding, setDeciding] = useState(false);
 
-  const findTicket = (raw) => {
-    const clean = raw.trim().toUpperCase().replace(/^#/, "");
-    const digits = raw.replace(/\D/g, "");
-    const sample = samples.find(
-      (t) => t.code === clean || (digits.length >= 8 && t.phone.replace(/\D/g, "") === digits),
-    );
-    if (sample) return sample;
+  const { trackService, respondApproval } = store;
 
-    const fromStore = (store?.services || []).find(
-      (s) =>
-        s.code.toUpperCase() === clean ||
-        s.code.toUpperCase() === clean.replace(/^NX/, "SRV") ||
-        (digits.length >= 8 && (s.detail?.phone || "").replace(/\D/g, "") === digits),
-    );
-    return fromStore ? mapStoreTicket(fromStore) : null;
-  };
+  const loadTicket = useCallback(
+    async (searchText) => {
+      if (!searchText?.trim()) return;
+      setLoading(true);
+      setNotFound(false);
+      try {
+        const ticket = await trackService(searchText.trim());
+        setCurrent(mapApiTicket(ticket));
+        setActiveCode(ticket.code);
+      } catch {
+        setCurrent(null);
+        setNotFound(true);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [trackService],
+  );
 
-  const current = findTicket(activeCode);
+  useEffect(() => {
+    let active = true;
+    const target = initialQuery || defaultCode;
+    trackService(target)
+      .then((ticket) => {
+        if (!active) return;
+        setCurrent(mapApiTicket(ticket));
+        setActiveCode(ticket.code);
+        setNotFound(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setCurrent(null);
+        setNotFound(true);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [initialQuery, defaultCode, trackService]);
 
   const handleSearch = (e) => {
     e.preventDefault();
     setActionMsg("");
-    const found = findTicket(query);
-    if (found) {
-      setActiveCode(found.code);
-      setNotFound(false);
-    } else {
-      setNotFound(true);
-    }
+    loadTicket(query);
   };
 
   const pickSample = (code) => {
     setQuery(code);
-    setActiveCode(code);
-    setNotFound(false);
     setActionMsg("");
+    loadTicket(code);
   };
 
-  const handleDecision = (decision) => {
-    if (!current) return;
-    const isSample = samples.some((t) => t.code === current.code);
-    if (isSample) {
-      setSamples((prev) =>
-        prev.map((t) => {
-          if (t.code !== current.code) return t;
-          if (decision === "approve") {
-            return {
-              ...t,
-              status: "progress",
-              statusLabel: "Dikerjakan",
-              steps: t.steps.map((st, idx) =>
-                idx === 2
-                  ? { ...st, state: "done", desc: `Biaya final ${rupiah(t.total)} telah disetujui`, time: "Baru saja" }
-                  : idx === 3
-                    ? { ...st, state: "active", time: "Aktif" }
-                    : st,
-              ),
-            };
-          }
-          return {
-            ...t,
-            status: "rejected",
-            statusLabel: "Ditolak",
-          };
-        }),
+  const handleDecision = async (decision) => {
+    if (!current || deciding) return;
+    setDeciding(true);
+    setActionMsg("");
+    try {
+      const res = await respondApproval(current.code, decision);
+      if (res?.ticket) {
+        setCurrent(mapApiTicket(res.ticket));
+      }
+      setActionMsg(
+        res?.message ||
+          (decision === "approve"
+            ? "Terima kasih! Biaya disetujui, teknisi akan segera mengerjakan unit kamu."
+            : "Perbaikan ditolak. Unit dapat diambil kembali tanpa biaya pengecekan."),
       );
-    } else if (decision === "approve" && store?.setStep) {
-      store.setStep(current.code, 3);
+    } catch (err) {
+      setActionMsg(err.message || "Gagal menyimpan keputusan.");
+    } finally {
+      setDeciding(false);
     }
-
-    setActionMsg(
-      decision === "approve"
-        ? "Terima kasih! Biaya disetujui, teknisi akan segera mengerjakan unit kamu."
-        : "Perbaikan ditolak. Unit dapat diambil kembali tanpa biaya pengecekan.",
-    );
   };
 
   const badgeTone =
@@ -198,7 +228,7 @@ export default function Lacak({ store, initialQuery = "" }) {
         <div className="lacak-top__left">
           <h1 className="lacak-title">Lacak Status Servis</h1>
           <div className="lacak-pills">
-            {samples.map((t) => (
+            {pills.map((t) => (
               <button
                 key={t.code}
                 type="button"
@@ -221,13 +251,17 @@ export default function Lacak({ store, initialQuery = "" }) {
             aria-label="Nomor servis atau nomor HP"
             className="lacak-search__input"
           />
-          <button type="submit" className="lacak-search__btn">
-            Cek
+          <button type="submit" disabled={loading} className="lacak-search__btn">
+            {loading ? "..." : "Cek"}
           </button>
         </form>
       </div>
 
-      {notFound || !current ? (
+      {loading && !current ? (
+        <div className="lacak-card lacak-empty">
+          <p>Memuat status servis...</p>
+        </div>
+      ) : notFound || !current ? (
         <div className="lacak-card lacak-empty">
           <p>
             Data servis untuk <strong>&ldquo;{query}&rdquo;</strong> tidak ditemukan. Coba pilih{" "}
@@ -306,17 +340,19 @@ export default function Lacak({ store, initialQuery = "" }) {
                 <div className="lacak-actions">
                   <button
                     type="button"
+                    disabled={deciding}
                     onClick={() => handleDecision("reject")}
                     className="lacak-btn lacak-btn--reject"
                   >
-                    Tolak
+                    {deciding ? "Memproses..." : "Tolak"}
                   </button>
                   <button
                     type="button"
+                    disabled={deciding}
                     onClick={() => handleDecision("approve")}
                     className="lacak-btn lacak-btn--approve"
                   >
-                    Setujui Biaya
+                    {deciding ? "Memproses..." : "Setujui Biaya"}
                   </button>
                 </div>
               )}

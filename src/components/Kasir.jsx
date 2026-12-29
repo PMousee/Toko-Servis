@@ -7,7 +7,7 @@ const rupiah = (n) => `RP ${n.toLocaleString("id-ID")}`;
 const chip = (active) => `chip-btn ${active ? "chip-btn--active" : ""}`;
 
 export default function Kasir({ store, onMenuClick }) {
-  const { products, setProducts, addSale } = store;
+  const { products, addSale } = store;
   const find = (id) => products.find((p) => p.id === Number(id));
   const [cart, setCart] = useState({}); // { idProduk: jumlah }
   const [query, setQuery] = useState("");
@@ -15,6 +15,7 @@ export default function Kasir({ store, onMenuClick }) {
   const [method, setMethod] = useState("Tunai");
   const [received, setReceived] = useState("");
   const [message, setMessage] = useState("");
+  const [paying, setPaying] = useState(false);
 
   const shown = products.filter(
     (p) =>
@@ -22,7 +23,7 @@ export default function Kasir({ store, onMenuClick }) {
       p.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
   const lines = Object.entries(cart)
-    .filter(([id]) => find(id))
+    .filter(([id]) => find(id) && find(id).stock > 0)
     .map(([id, qty]) => ({ ...find(id), qty: Math.min(qty, find(id).stock) }));
   const total = lines.reduce((sum, l) => sum + l.price * l.qty, 0);
   const paid = method !== "Tunai" || received === "" ? total : Number(received);
@@ -30,20 +31,30 @@ export default function Kasir({ store, onMenuClick }) {
   const change = (id, delta) => {
     setMessage("");
     setCart((prev) => {
+      const product = find(id);
+      if (!product) return prev;
       const next = { ...prev };
-      const qty = Math.min((next[id] ?? 0) + delta, find(id).stock);
+      const qty = Math.min((next[id] ?? 0) + delta, product.stock);
       if (qty > 0) next[id] = qty;
       else delete next[id];
       return next;
     });
   };
 
-  const pay = () => {
-    setProducts((prev) => prev.map((p) => ({ ...p, stock: p.stock - (lines.find((l) => l.id === p.id)?.qty ?? 0) })));
-    addSale(lines, method);
-    setMessage(`Pembayaran ${method} tercatat. Kembalian ${rupiah(paid - total)}.`);
-    setCart({});
-    setReceived("");
+  const pay = async () => {
+    if (paying || total === 0 || paid < total) return;
+    setPaying(true);
+    setMessage("");
+    try {
+      const res = await addSale(lines, method, method === "Tunai" ? received : null);
+      setMessage(res?.message || `Pembayaran ${method} tercatat. Kembalian ${rupiah(paid - total)}.`);
+      setCart({});
+      setReceived("");
+    } catch (err) {
+      setMessage(err.message || "Gagal memproses pembayaran.");
+    } finally {
+      setPaying(false);
+    }
   };
 
   return (
@@ -83,7 +94,7 @@ export default function Kasir({ store, onMenuClick }) {
                 <button
                   key={p.id}
                   type="button"
-                  disabled={left === 0}
+                  disabled={left === 0 || paying}
                   onClick={() => change(p.id, 1)}
                   className="kasir-product"
                 >
@@ -97,7 +108,9 @@ export default function Kasir({ store, onMenuClick }) {
               );
             })}
           </div>
-          {shown.length === 0 && <p className="kasir-empty">Produk tidak ditemukan.</p>}
+          {shown.length === 0 && (
+            <p className="kasir-empty">{store.loading ? "Memuat produk..." : "Produk tidak ditemukan."}</p>
+          )}
         </div>
 
         <Card className="kasir-cart">
@@ -112,11 +125,11 @@ export default function Kasir({ store, onMenuClick }) {
                   {rupiah(l.price * l.qty)}
                 </span>
                 <span className="kasir-cart__qty-controls">
-                  <button type="button" onClick={() => change(l.id, -1)} aria-label={`Kurangi ${l.name}`} className="kasir-qty-btn">
+                  <button type="button" disabled={paying} onClick={() => change(l.id, -1)} aria-label={`Kurangi ${l.name}`} className="kasir-qty-btn">
                     <Minus />
                   </button>
                   {l.qty}
-                  <button type="button" onClick={() => change(l.id, 1)} disabled={l.qty >= l.stock} aria-label={`Tambah ${l.name}`} className="kasir-qty-btn">
+                  <button type="button" disabled={paying || l.qty >= l.stock} onClick={() => change(l.id, 1)} aria-label={`Tambah ${l.name}`} className="kasir-qty-btn">
                     <Plus />
                   </button>
                 </span>
@@ -130,7 +143,7 @@ export default function Kasir({ store, onMenuClick }) {
             <h3 className="kasir-cart__method-title">Metode Bayar</h3>
             <div className="kasir-cart__methods">
               {payMethods.map((m) => (
-                <button key={m} type="button" onClick={() => setMethod(m)} className={chip(method === m)}>
+                <button key={m} type="button" disabled={paying} onClick={() => setMethod(m)} className={chip(method === m)}>
                   {m}
                 </button>
               ))}
@@ -142,6 +155,7 @@ export default function Kasir({ store, onMenuClick }) {
               <input
                 inputMode="numeric"
                 value={received}
+                disabled={paying}
                 onChange={(e) => setReceived(e.target.value.replace(/\D/g, ""))}
                 placeholder="Kosongkan jika uang pas"
                 className="kasir-cart__received-input"
@@ -149,8 +163,8 @@ export default function Kasir({ store, onMenuClick }) {
             </label>
           )}
           {paid < total && <p className="kasir-cart__warning">Uang kurang {rupiah(total - paid)}.</p>}
-          <button type="button" onClick={pay} disabled={total === 0 || paid < total} className="kasir-cart__pay">
-            Bayar
+          <button type="button" onClick={pay} disabled={paying || total === 0 || paid < total} className="kasir-cart__pay">
+            {paying ? "Memproses..." : "Bayar"}
           </button>
           <p role="status" className="kasir-cart__status">{message}</p>
         </Card>

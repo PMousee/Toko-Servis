@@ -4,58 +4,83 @@ import App from "./App.jsx";
 import Beranda from "./pelanggan/Beranda.jsx";
 import Login from "./components/Login.jsx";
 import useStore from "./store.js";
-
-const ADMIN = { email: "admin@nexservice.id", password: "admin123", name: "Admin", role: "admin" };
-const readStorage = (key, fallback) => {
-  try { const value = localStorage.getItem(key); return value ? JSON.parse(value) : fallback; }
-  catch { return fallback; }
-};
+import { apiRequest } from "./lib/api/client.js";
 
 export default function Root() {
-  const store = useStore();
-  const [users, setUsers] = useState([]);
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
+  const store = useStore(user);
 
+  // Persistent session check on app mount (auto-login like Shopee if session cookie is valid)
   useEffect(() => {
-    const savedUsers = readStorage("nx:akun", []);
-    const savedSession = readStorage("nx:session", null);
-    setUsers(Array.isArray(savedUsers) ? savedUsers : []);
-    if (savedSession?.role === "admin" || savedSession?.role === "pelanggan") setUser(savedSession);
-    else localStorage.removeItem("nx:session");
-    setReady(true);
+    let active = true;
+    apiRequest("/api/auth/me")
+      .then((res) => {
+        if (!active) return;
+        const current = res?.user;
+        if (current && ["admin", "teknisi", "pelanggan"].includes(current.role)) {
+          setUser(current);
+        } else {
+          setUser(null);
+        }
+      })
+      .catch(() => {
+        if (active) setUser(null);
+      })
+      .finally(() => {
+        if (active) setReady(true);
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const signIn = (account) => {
-    const session = { name: account.name, email: account.email, role: account.role };
-    setUser(session);
-    localStorage.setItem("nx:session", JSON.stringify(session));
-    window.scrollTo({ top: 0, behavior: "instant" });
+  const authenticate = async ({ email, password }) => {
+    try {
+      const res = await apiRequest("/api/auth/login", {
+        method: "POST",
+        body: { email, password },
+      });
+      setUser(res.user);
+      window.scrollTo({ top: 0, behavior: "instant" });
+      return { ok: true, message: "" };
+    } catch (err) {
+      return { ok: false, message: err.message || "Email atau kata sandi salah." };
+    }
   };
 
-  const authenticate = ({ email, password }) => {
-    const normalizedEmail = email.trim().toLowerCase();
-    const account = normalizedEmail === ADMIN.email ? ADMIN : users.find((item) => item.email === normalizedEmail);
-    if (!account || account.password !== password) return "Email atau kata sandi salah.";
-    signIn(account);
-    return "";
+  const register = async ({ name, email, password, phone }) => {
+    try {
+      const res = await apiRequest("/api/auth/register", {
+        method: "POST",
+        body: { name, email, password, phone: phone || "" },
+      });
+      return {
+        ok: true,
+        message: res.message || "Pendaftaran berhasil! Silakan masuk dengan akun Anda.",
+        email: res.user?.email || email,
+      };
+    } catch (err) {
+      return { ok: false, message: err.message || "Gagal mendaftarkan akun." };
+    }
   };
 
-  const register = ({ name, email, password }) => {
-    const normalizedEmail = email.trim().toLowerCase();
-    if (normalizedEmail === ADMIN.email || users.some((item) => item.email === normalizedEmail)) return "Email sudah terdaftar.";
-    const account = { name: name.trim(), email: normalizedEmail, password, role: "pelanggan" };
-    const nextUsers = [...users, account];
-    setUsers(nextUsers);
-    localStorage.setItem("nx:akun", JSON.stringify(nextUsers));
-    signIn(account);
-    return "";
+  const signOut = async () => {
+    try {
+      await apiRequest("/api/auth/logout", { method: "POST" });
+    } catch {
+      // Clear local session state even if network fails
+    } finally {
+      setUser(null);
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
   };
-
-  const signOut = () => { localStorage.removeItem("nx:session"); setUser(null); };
 
   if (!ready) return <main className="loading-screen">Memuat akun...</main>;
   if (!user) return <Login onLogin={authenticate} onRegister={register} />;
-  if (user.role === "admin") return <App store={store} onLogout={signOut} />;
+  if (user.role === "admin" || user.role === "teknisi") {
+    return <App store={store} user={user} onLogout={signOut} />;
+  }
   return <Beranda store={store} user={user} onLogout={signOut} />;
 }

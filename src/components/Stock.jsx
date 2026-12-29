@@ -10,27 +10,47 @@ const status = (qty) =>
 
 function Modal({ title, note, onClose, onSubmit, children }) {
   const ref = useRef(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
   useEffect(() => {
     if (!ref.current.open) ref.current.showModal();
   }, []);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (saving) return;
+    setError("");
+    setSaving(true);
+    try {
+      await onSubmit(Object.fromEntries(new FormData(e.target)));
+      onClose();
+    } catch (err) {
+      setError(err.message || "Gagal menyimpan perubahan.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <dialog ref={ref} onClose={onClose} aria-label={title} className="modal-dialog">
-      <form className="modal-form" onSubmit={(e) => { e.preventDefault(); onSubmit(Object.fromEntries(new FormData(e.target))); onClose(); }}>
+      <form className="modal-form" onSubmit={handleSubmit}>
         <div className="modal-form__header">
           <div>
             <h2 className="modal-form__title">{title}</h2>
             {note && <p className="modal-form__note">{note}</p>}
           </div>
-          <button type="button" onClick={onClose} aria-label="Tutup" className="modal-form__close"><X /></button>
+          <button type="button" onClick={onClose} aria-label="Tutup" className="modal-form__close" disabled={saving}><X /></button>
         </div>
         {children}
+        {error && <p role="alert" className="modal-form__error">{error}</p>}
       </form>
     </dialog>
   );
 }
 
 export default function Stock({ store, onMenuClick }) {
-  const { products: items, setProducts: setItems } = store;
+  const { products: items, createProduct, restockProduct, updateProduct, deleteProduct } = store;
   const [filter, setFilter] = useState("Semua");
   const [query, setQuery] = useState("");
   const [modal, setModal] = useState(null); // { kind, item }
@@ -38,7 +58,6 @@ export default function Stock({ store, onMenuClick }) {
   const shown = items.filter(
     (i) => (filter === "Semua" || status(i.stock)[0] === filter) && i.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
-  const update = (id, patch) => setItems((prev) => prev.map((i) => (i.id === id ? { ...i, ...patch } : i)));
   const close = () => setModal(null);
   const { kind, item } = modal ?? {};
 
@@ -80,11 +99,25 @@ export default function Stock({ store, onMenuClick }) {
             </li>
           );
         })}
-        {shown.length === 0 && <li className="stock-empty">Barang tidak ditemukan.</li>}
+        {shown.length === 0 && (
+          <li className="stock-empty">{store.loading ? "Memuat stok..." : "Barang tidak ditemukan."}</li>
+        )}
       </ul>
 
       {kind === "add" && (
-        <Modal title="Tambah Barang Baru" onClose={close} onSubmit={(d) => setItems((prev) => [...prev, { id: Date.now(), name: d.name, category: d.type, spec: d.desc, price: Number(d.price), stock: 0 }])}>
+        <Modal
+          title="Tambah Barang Baru"
+          onClose={close}
+          onSubmit={(d) =>
+            createProduct({
+              name: d.name,
+              category: d.type,
+              spec: d.desc,
+              price: Number(d.price),
+              stock: 0,
+            })
+          }
+        >
           <label>Nama Barang<input name="name" required placeholder="Contoh: Samsung S24" className="field-input field-input--solid" /></label>
           <label>Jenis Barang
             <select name="type" className="field-input field-input--solid">{["HP", "Laptop", "Aksesoris", "Sparepart"].map((t) => <option key={t}>{t}</option>)}</select>
@@ -95,20 +128,35 @@ export default function Stock({ store, onMenuClick }) {
         </Modal>
       )}
       {kind === "in" && (
-        <Modal title="Barang Masuk" note={`${item.name}, Stok sekarang ${item.stock}`} onClose={close} onSubmit={(d) => update(item.id, { stock: item.stock + Number(d.amount) })}>
+        <Modal
+          title="Barang Masuk"
+          note={`${item.name}, Stok sekarang ${item.stock}`}
+          onClose={close}
+          onSubmit={(d) => restockProduct(item.id, Number(d.amount))}
+        >
           <label>Jumlah barang masuk<input name="amount" type="number" min="1" step="1" required placeholder="Contoh: 7" className="field-input field-input--solid" /></label>
           <button className="btn-cyan">Simpan stok masuk</button>
         </Modal>
       )}
       {kind === "edit" && (
-        <Modal title="Ubah harga dan deskripsi" note={item.name} onClose={close} onSubmit={(d) => update(item.id, { spec: d.desc, price: Number(d.price) })}>
+        <Modal
+          title="Ubah harga dan deskripsi"
+          note={item.name}
+          onClose={close}
+          onSubmit={(d) => updateProduct(item.id, { spec: d.desc, price: Number(d.price) })}
+        >
           <label>Deskripsi<input name="desc" required defaultValue={item.spec} className="field-input field-input--solid" /></label>
           <label>Harga Jual<input name="price" type="number" min="1" required defaultValue={item.price} className="field-input field-input--solid" /></label>
           <button className="btn-cyan">Simpan</button>
         </Modal>
       )}
       {kind === "delete" && (
-        <Modal title="Hapus stok barang?" note={item.name} onClose={close} onSubmit={() => setItems((prev) => prev.filter((i) => i.id !== item.id))}>
+        <Modal
+          title="Hapus stok barang?"
+          note={item.name}
+          onClose={close}
+          onSubmit={() => deleteProduct(item.id)}
+        >
           <div className="modal-form__actions">
             <button className="btn-cyan">Iya</button>
             <button type="button" onClick={close} className="btn-outline">Tidak</button>

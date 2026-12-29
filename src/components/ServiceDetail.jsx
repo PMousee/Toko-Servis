@@ -1,13 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import { X, Check } from "lucide-react";
-import { serviceSteps, technicians } from "../data.js";
+import { serviceSteps, technicians as fallbackTechs } from "../data.js";
 
-export default function ServiceDetail({ item, onClose, onStep, onHandover }) {
+function toWaPhone(raw) {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.startsWith("0")) return `62${digits.slice(1)}`;
+  return digits;
+}
+
+export default function ServiceDetail({ item, technicians = fallbackTechs, onClose, onStep, onReject, onHandover }) {
   const ref = useRef(null);
+  const techList = technicians?.length ? technicians : fallbackTechs;
   const [message, setMessage] = useState("");
-  const [tech, setTech] = useState(technicians[0]);
-  const [work, setWork] = useState("");
-  const [cost, setCost] = useState("");
+  const [tech, setTech] = useState(techList[0]);
+  const [work, setWork] = useState(item?.detail?.work && item.detail.work !== "-" ? item.detail.work : "");
+  const [cost, setCost] = useState(item?.detail?.costNumber ? String(item.detail.costNumber) : "");
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -15,25 +24,74 @@ export default function ServiceDetail({ item, onClose, onStep, onHandover }) {
   }, []);
 
   const { detail, step } = item;
-  const soon = (name) => () => setMessage(`${name} belum tersambung.`);
+
+  const runAction = async (fn, successMsg = "") => {
+    if (busy) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      await fn();
+      if (successMsg) setMessage(successMsg);
+    } catch (err) {
+      setMessage(err.message || "Gagal memperbarui status servis.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openWhatsApp = (text) => {
+    const wa = toWaPhone(detail.phone);
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
+    if (wa) {
+      window.open(`https://wa.me/${wa}?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
+      setMessage("Pesan WhatsApp dibuka dan disalin ke clipboard.");
+    } else {
+      setMessage(`Nomor WhatsApp pelanggan belum tercatat. Pesan disalin: "${text}"`);
+    }
+  };
 
   const actions = {
-    0: [["Mulai Pengecekan", "primary full", () => onStep(1, { technician: tech })]],
-    1: [["Kirim persetujuan ke pelanggan", "primary full", () =>
-      work.trim() && Number(cost) > 0
-        ? onStep(2, { work: work.trim(), cost: `Rp ${Number(cost).toLocaleString("id-ID")}` })
-        : setMessage("Isi hasil diagnosis dan biaya dulu.")]],
+    0: [["Mulai Pengecekan", "primary full", () => runAction(() => onStep(1, { technician: tech }), "Pengecekan dimulai.")]],
+    1: [[
+      "Kirim persetujuan ke pelanggan",
+      "primary full",
+      () => {
+        if (!work.trim() || Number(cost) <= 0) {
+          return setMessage("Isi hasil diagnosis dan biaya dulu.");
+        }
+        return runAction(
+          () => onStep(2, { work: work.trim(), cost: Number(cost) }),
+          "Estimasi biaya berhasil dikirim untuk persetujuan pelanggan.",
+        );
+      },
+    ]],
     2: [
-      ["Pelanggan Setuju", "primary", () => onStep(3)],
-      ["Pelanggan Menolak", "danger", soon("Penolakan")],
-      ["Kirim Pengingat", "secondary full", soon("Pengingat")],
+      ["Pelanggan Setuju", "primary", () => runAction(() => onStep(3), "Biaya disetujui, unit masuk tahap pengerjaan.")],
+      ["Pelanggan Menolak", "danger", () => runAction(() => (onReject ? onReject() : onStep(6)))],
+      [
+        "Kirim Pengingat",
+        "secondary full",
+        () =>
+          openWhatsApp(
+            `Halo ${item.customer}, mengingatkan untuk persetujuan biaya servis ${item.code} (${item.unit}) sebesar ${detail.cost} di NexService.`,
+          ),
+      ],
     ],
-    3: [["Tandai Selesai", "primary full", () => onStep(4)]],
+    3: [["Tandai Selesai", "primary full", () => runAction(() => onStep(4), "Unit ditandai siap diambil.")]],
     4: [
-      ["Hubungi Pelanggan", "secondary", soon("Kontak pelanggan")],
-      ["Serahkan unit dan bayar", "primary", onHandover],
+      [
+        "Hubungi Pelanggan",
+        "secondary",
+        () =>
+          openWhatsApp(
+            `Halo ${item.customer}, unit ${item.unit} (${item.code}) sudah selesai diperbaiki dan siap diambil di NexService, Jl. Braga No.50. Total tagihan: ${detail.cost}.`,
+          ),
+      ],
+      ["Serahkan unit dan bayar", "primary", () => runAction(() => onHandover())],
     ],
-  }[step];
+  }[step] || [];
 
   const rows = step < 2
     ? []
@@ -94,7 +152,7 @@ export default function ServiceDetail({ item, onClose, onStep, onHandover }) {
               <div className="service-dialog__progress-head">
                 <h3 className="service-dialog__progress-title">Progress servis</h3>
                 <span className="service-dialog__step-badge">
-                  Tahap {step + 1}/{serviceSteps.length}
+                  Tahap {Math.min(step + 1, serviceSteps.length)}/{serviceSteps.length}
                 </span>
               </div>
               <ol className="service-dialog__steps">
@@ -143,8 +201,8 @@ export default function ServiceDetail({ item, onClose, onStep, onHandover }) {
             {step === 0 && (
               <label className="service-dialog__label">
                 Teknisi yang menangani
-                <select value={tech} onChange={(e) => setTech(e.target.value)} className="service-dialog__select">
-                  {technicians.map((t) => <option key={t}>{t}</option>)}
+                <select value={tech} disabled={busy} onChange={(e) => setTech(e.target.value)} className="service-dialog__select">
+                  {techList.map((t) => <option key={t}>{t}</option>)}
                 </select>
               </label>
             )}
@@ -152,14 +210,23 @@ export default function ServiceDetail({ item, onClose, onStep, onHandover }) {
             {step === 1 && (
               <div className="service-dialog__form-group">
                 <label className="service-dialog__label">Hasil diagnosis
-                  <textarea value={work} onChange={(e) => setWork(e.target.value)}
+                  <textarea
+                    value={work}
+                    disabled={busy}
+                    onChange={(e) => setWork(e.target.value)}
                     placeholder="Contoh: LCD rusak, kabel flex robek"
-                    className="service-dialog__input service-dialog__textarea" />
+                    className="service-dialog__input service-dialog__textarea"
+                  />
                 </label>
                 <label className="service-dialog__label">Biaya perbaikan (Rp)
-                  <input inputMode="numeric" value={cost} onChange={(e) => setCost(e.target.value.replace(/\D/g, ""))}
+                  <input
+                    inputMode="numeric"
+                    value={cost}
+                    disabled={busy}
+                    onChange={(e) => setCost(e.target.value.replace(/\D/g, ""))}
                     placeholder="450000"
-                    className="service-dialog__input" />
+                    className="service-dialog__input"
+                  />
                 </label>
               </div>
             )}
@@ -173,9 +240,14 @@ export default function ServiceDetail({ item, onClose, onStep, onHandover }) {
                     : "service-dialog__action-btn--secondary";
                 const full = style.includes("full") ? "service-dialog__action-btn--full" : "";
                 return (
-                  <button key={label} type="button" onClick={onClick}
-                    className={`service-dialog__action-btn ${variant} ${full}`}>
-                    {label}
+                  <button
+                    key={label}
+                    type="button"
+                    disabled={busy}
+                    onClick={onClick}
+                    className={`service-dialog__action-btn ${variant} ${full}`}
+                  >
+                    {busy ? "Memproses..." : label}
                   </button>
                 );
               })}

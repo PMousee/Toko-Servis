@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Download, Menu } from "lucide-react";
 import Card from "./Card.jsx";
 import { isToday, sum } from "../store.js";
+import { apiRequest } from "../lib/api/client.js";
 
-// Label periode perkiraan: teksnya tidak terbaca dari Figma
 const periods = ["Hari Ini", "7 Hari", "Bulan Ini"];
+const PERIOD_QUERY = { "Hari Ini": "today", "7 Hari": "7d", "Bulan Ini": "month" };
 const rupiah = (n) => `${n < 0 ? "-" : ""}RP ${Math.abs(n).toLocaleString("id-ID")}`;
 
 function exportCsv(rows) {
@@ -18,32 +19,63 @@ function exportCsv(rows) {
 
 export default function Laporan({ store, onMenuClick }) {
   const [period, setPeriod] = useState(periods[0]);
+  const [report, setReport] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    apiRequest(`/api/reports?period=${PERIOD_QUERY[period]}`)
+      .then((res) => {
+        if (active) setReport(res);
+      })
+      .catch(() => {
+        if (active) setReport(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [period, store.sales.length, store.income.length]);
+
   const now = new Date();
   const since = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
   const inPeriod = {
     "Hari Ini": isToday,
-    "7 Hari": (x) => x.date >= since,
-    "Bulan Ini": (x) => x.date.getMonth() === now.getMonth() && x.date.getFullYear() === now.getFullYear(),
+    "7 Hari": (x) => new Date(x.date) >= since,
+    "Bulan Ini": (x) => {
+      const d = new Date(x.date);
+      return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+    },
   }[period];
+
   const sold = store.sales.filter(inPeriod);
-  const goods = sum(sold, (s) => s.price * s.qty);
-  const service = sum(store.income.filter(inPeriod), (i) => i.amount);
-  // Asumsi contoh: modal 75% dari penjualan, operasional RP 50.000 per hari
-  const cost = Math.round(goods * 0.75);
-  const operational = 50000 * { "Hari Ini": 1, "7 Hari": 7, "Bulan Ini": now.getDate() }[period];
+  const fallbackGoods = sum(sold, (s) => s.price * s.qty);
+  const fallbackService = sum(store.income.filter(inPeriod), (i) => i.amount);
+  const fallbackCost = Math.round(fallbackGoods * 0.75);
+  const fallbackOperational = 50000 * { "Hari Ini": 1, "7 Hari": 7, "Bulan Ini": now.getDate() }[period];
+
+  const goods = report?.summary?.goods ?? fallbackGoods;
+  const service = report?.summary?.serviceRevenue ?? fallbackService;
+  const totalRevenue = report?.summary?.totalRevenue ?? goods + service;
+  const cost = report?.summary?.cogs ?? fallbackCost;
+  const grossProfit = report?.summary?.grossProfit ?? totalRevenue - cost;
+  const operational = report?.summary?.operational ?? fallbackOperational;
+  const netProfit = report?.summary?.netProfit ?? grossProfit - operational;
+
   const rows = [
     ["Penjualan Produk", goods],
     ["Pendapatan Service", service],
-    ["Total Pendapatan", goods + service],
+    ["Total Pendapatan", totalRevenue],
     ["Harga Pokok Dan SparePart", -cost],
-    ["Laba Kotor", goods + service - cost],
+    ["Laba Kotor", grossProfit],
     ["Biaya Operasional", -operational],
-    ["Laba Bersih", goods + service - cost - operational],
+    ["Laba Bersih", netProfit],
   ];
-  const methods = ["Tunai", "QRIS", "Transfer", "Cicilan"].map((m) => [
-    m,
-    Math.round(sum(sold.filter((s) => s.method === m), (s) => s.price * s.qty) / 100000) / 10,
-  ]);
+
+  const methods = report?.methods
+    ? report.methods.map((m) => [m.name, m.millions])
+    : ["Tunai", "QRIS", "Transfer", "Cicilan"].map((m) => [
+        m,
+        Math.round(sum(sold.filter((s) => s.method === m), (s) => s.price * s.qty) / 100000) / 10,
+      ]);
   const max = Math.max(1, ...methods.map(([, v]) => v));
 
   return (

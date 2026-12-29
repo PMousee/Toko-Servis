@@ -1,63 +1,295 @@
-// Satu sumber data dummy untuk semua halaman
-import { useState } from "react";
-import { products, serviceQueue, serviceDetails } from "./data.js";
-
-const waiting = { "SRV-2035": "3 Jam", "SRV-2036": "1 Hari", "SRV-2037": "3 Hari" };
-const services = [
-  ...Object.entries(serviceDetails).map(([code, s]) => ({ ...s, code, waiting: waiting[code] })),
-  ...serviceQueue,
-];
-
-// Samsung A55 yang tertulis 3x disatukan; IdeaPad Slim 3 hanya ada di desain Stock
-const catalog = [
-  ...products.filter((p, i) => products.findIndex((x) => x.name === p.name) === i),
-  { id: 100, category: "Laptop", name: "Lenovo IdeaPad Slim 3", spec: "i3-12, 8/256 GB", price: 9750000, stock: 5 },
-];
+"use client";
+import { useCallback, useEffect, useState } from "react";
+import { apiRequest } from "./lib/api/client.js";
+import { technicians as defaultTechnicians } from "./data.js";
 
 const DAYS = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+
 export const today = () => DAYS[new Date().getDay()];
 export const sum = (list, f) => list.reduce((n, x) => n + f(x), 0);
-export const isToday = (x) => x.date.toDateString() === new Date().toDateString();
-const daysAgo = (n) => {
-  const d = new Date();
-  d.setDate(d.getDate() - n);
-  return d;
+export const isToday = (x) => {
+  const d = x?.date instanceof Date ? x.date : new Date(x?.date);
+  return !Number.isNaN(d.getTime()) && d.toDateString() === new Date().toDateString();
 };
-const record = (lines, method, date, trx) => lines.map((l) => ({ ...l, method, date, trx, day: DAYS[date.getDay()] }));
 
-// Transaksi contoh 7 hari terakhir: [hariLalu, namaBarang, jumlah, metode]
-const seed = [
-  [0, "Lenovo IdeaPad Slim 3", 1, "Transfer"], [0, "Charger 20W", 2, "Tunai"],
-  [1, "Asus VivoBook 14", 1, "Cicilan"], [2, "Iphone 13 128GB", 2, "QRIS"],
-  [3, "Tempered Glass", 5, "Tunai"], [4, "Lenovo Legion 5", 1, "Transfer"],
-  [5, "Samsung Galaxy A55", 1, "QRIS"], [6, "KingStone Fury Ram 16GB DDR5", 2, "Tunai"],
-].flatMap(([ago, name, qty, method], i) =>
-  record([{ ...catalog.find((p) => p.name === name), qty }], method, daysAgo(ago), `contoh-${i}`),
-);
+function normalizeSales(rows) {
+  return (rows || []).map((row) => ({
+    ...row,
+    date: row.date instanceof Date ? row.date : new Date(row.date),
+  }));
+}
 
-export default function useStore() {
-  const [sales, setSales] = useState(seed);
-  const addSale = (lines, method) => setSales((prev) => [...record(lines, method, new Date(), Date.now()), ...prev]);
-  const [income, setIncome] = useState(() => [{ date: new Date(), amount: 2000000 }]); // pendapatan service
-  const [productList, setProducts] = useState(catalog);
-  const [serviceList, setServices] = useState(services);
+function normalizeIncome(rows) {
+  return (rows || []).map((row) => ({
+    ...row,
+    date: row.date instanceof Date ? row.date : new Date(row.date),
+  }));
+}
 
-  const setStep = (code, step, patch) =>
-    setServices((prev) =>
-      prev.map((s) => {
-        if (s.code !== code) return s;
-        const times = [...s.detail.times];
-        times[step - 1] = `Hari ini ${new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}`;
-        return { ...s, step, waiting: undefined, detail: { ...s.detail, ...patch, times } };
-      }),
-    );
-  // Serah terima unit: biayanya masuk pendapatan service
-  const removeService = (code) => {
-    const service = serviceList.find((s) => s.code === code);
-    if (!service) return;
-    setIncome((prev) => [...prev, { date: new Date(), amount: Number(service.detail.cost.replace(/\D/g, "")) }]);
-    setServices((prev) => prev.filter((s) => s.code !== code));
+export default function useStore(user) {
+  const [sales, setSales] = useState([]);
+  const [income, setIncome] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [services, setServices] = useState([]);
+  const [technicians, setTechnicians] = useState(defaultTechnicians);
+  const [queueCount, setQueueCount] = useState(0);
+  const [customerSummary, setCustomerSummary] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const userId = user?.id || null;
+  const userRole = user?.role || null;
+  const isStaff = userRole === "admin" || userRole === "teknisi";
+
+  const fetchStoreData = useCallback(async () => {
+    const requests = [
+      apiRequest("/api/products"),
+      apiRequest("/api/services"),
+      isStaff ? apiRequest("/api/sales") : apiRequest("/api/customer/summary"),
+    ];
+    return Promise.all(requests);
+  }, [isStaff]);
+
+  const applyStoreData = useCallback(
+    ([prodRes, srvRes, thirdRes]) => {
+      setProducts(prodRes.products || []);
+      setServices(srvRes.services || []);
+      setQueueCount(Number(srvRes.queueCount ?? 0));
+      if (Array.isArray(srvRes.technicians) && srvRes.technicians.length > 0) {
+        setTechnicians(srvRes.technicians);
+      }
+
+      if (isStaff) {
+        setSales(normalizeSales(thirdRes.sales));
+        setIncome(normalizeIncome(thirdRes.income));
+        setCustomerSummary(null);
+      } else {
+        setCustomerSummary(thirdRes);
+        setQueueCount(Number(thirdRes.queueCount ?? srvRes.queueCount ?? 0));
+      }
+    },
+    [isStaff],
+  );
+
+  const refresh = useCallback(async () => {
+    if (!userId) {
+      setSales([]);
+      setIncome([]);
+      setProducts([]);
+      setServices([]);
+      setCustomerSummary(null);
+      setQueueCount(0);
+      setError("");
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    try {
+      const results = await fetchStoreData();
+      applyStoreData(results);
+    } catch (err) {
+      setError(err.message || "Gagal memuat data dari server.");
+    } finally {
+      setLoading(false);
+    }
+  }, [userId, fetchStoreData, applyStoreData]);
+
+  useEffect(() => {
+    let active = true;
+
+    if (!userId) {
+      Promise.resolve().then(() => {
+        if (!active) return;
+        setSales([]);
+        setIncome([]);
+        setProducts([]);
+        setServices([]);
+        setCustomerSummary(null);
+        setQueueCount(0);
+        setError("");
+        setLoading(false);
+      });
+      return () => {
+        active = false;
+      };
+    }
+
+    fetchStoreData()
+      .then((results) => {
+        if (!active) return;
+        applyStoreData(results);
+        setError("");
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err.message || "Gagal memuat data dari server.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [userId, fetchStoreData, applyStoreData]);
+
+  // --- Product CRUD (Admin/Staff) ---
+  const createProduct = async (payload) => {
+    const res = await apiRequest("/api/products", { method: "POST", body: payload });
+    setProducts((prev) => [...prev, res.product]);
+    return res;
   };
 
-  return { sales, addSale, income, products: productList, setProducts, services: serviceList, setServices, setStep, removeService };
+  const updateProduct = async (id, payload) => {
+    const res = await apiRequest(`/api/products/${id}`, { method: "PATCH", body: payload });
+    setProducts((prev) => prev.map((p) => (p.id === id ? res.product : p)));
+    return res;
+  };
+
+  const restockProduct = async (id, amount, note = "Stok masuk") => {
+    const res = await apiRequest(`/api/products/${id}/restock`, {
+      method: "POST",
+      body: { amount, note },
+    });
+    setProducts((prev) => prev.map((p) => (p.id === id ? res.product : p)));
+    return res;
+  };
+
+  const deleteProduct = async (id) => {
+    const res = await apiRequest(`/api/products/${id}`, { method: "DELETE" });
+    setProducts((prev) => prev.filter((p) => p.id !== id));
+    return res;
+  };
+
+  // --- POS Kasir Sale (Admin/Staff) ---
+  const addSale = async (lines, method, amountReceived = null) => {
+    const payload = {
+      items: lines.map((l) => ({
+        product_id: l.id,
+        qty: l.qty,
+        variant: l.variant || "Standar",
+      })),
+      payment_method: method,
+      amount_received: method === "Tunai" && amountReceived !== "" && amountReceived !== null ? Number(amountReceived) : null,
+    };
+    const res = await apiRequest("/api/sales", { method: "POST", body: payload });
+    await refresh();
+    return res;
+  };
+
+  // --- Customer Online Product Order ---
+  const createOrder = async (payload) => {
+    const res = await apiRequest("/api/orders", { method: "POST", body: payload });
+    await refresh();
+    return res;
+  };
+
+  // --- Service Tickets ---
+  const uploadServicePhoto = async (file) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    const res = await apiRequest("/api/services/upload", { method: "POST", body: fd });
+    return res.url;
+  };
+
+  const createService = async (payload) => {
+    const res = await apiRequest("/api/services", { method: "POST", body: payload });
+    await refresh();
+    return res;
+  };
+
+  const setStep = async (code, step, patch = {}) => {
+    const body = { step };
+    if (patch.technician) body.technician_name = patch.technician;
+    if (patch.work) body.diagnosis_work = patch.work;
+    if (patch.cost !== undefined) {
+      const numericCost = typeof patch.cost === "number" ? patch.cost : Number(String(patch.cost).replace(/\D/g, "")) || 0;
+      body.final_cost = numericCost;
+    }
+    if (patch.partType) body.part_type = patch.partType;
+    if (patch.note) body.note = patch.note;
+
+    const res = await apiRequest(`/api/services/${encodeURIComponent(code)}`, {
+      method: "PATCH",
+      body,
+    });
+    setServices((prev) => prev.map((s) => (s.code === code ? res.ticket : s)));
+    return res;
+  };
+
+  const rejectService = async (code) => {
+    const res = await apiRequest(`/api/services/${encodeURIComponent(code)}`, {
+      method: "PATCH",
+      body: { status: "dibatalkan", note: "Pelanggan menolak biaya perbaikan" },
+    });
+    setServices((prev) => prev.filter((s) => s.code !== code));
+    setQueueCount((c) => Math.max(0, c - 1));
+    return res;
+  };
+
+  const deleteService = async (code) => {
+    const res = await apiRequest(`/api/services/${encodeURIComponent(code)}`, {
+      method: "DELETE",
+    });
+    setServices((prev) => prev.filter((s) => s.code !== code));
+    setQueueCount((c) => Math.max(0, c - 1));
+    return res;
+  };
+
+  const removeService = async (code, paymentMethod = "Tunai") => {
+    const res = await apiRequest(`/api/services/${encodeURIComponent(code)}/handover`, {
+      method: "POST",
+      body: { payment_method: paymentMethod },
+    });
+    await refresh();
+    return res;
+  };
+
+  // --- Tracking & Customer Approval ---
+  const trackService = useCallback(async (query) => {
+    const res = await apiRequest(`/api/tracking?q=${encodeURIComponent(query)}`);
+    return res.ticket;
+  }, []);
+
+  const respondApproval = useCallback(
+    async (code, decision) => {
+      const res = await apiRequest("/api/tracking/decision", {
+        method: "POST",
+        body: { code, decision },
+      });
+      await refresh();
+      return res;
+    },
+    [refresh],
+  );
+
+  return {
+    sales,
+    income,
+    products,
+    services,
+    technicians,
+    queueCount,
+    customerSummary,
+    loading,
+    error,
+    refresh,
+    setProducts,
+    setServices,
+    createProduct,
+    updateProduct,
+    restockProduct,
+    deleteProduct,
+    addSale,
+    createOrder,
+    uploadServicePhoto,
+    createService,
+    setStep,
+    rejectService,
+    deleteService,
+    removeService,
+    trackService,
+    respondApproval,
+  };
 }

@@ -4,7 +4,7 @@ import Akun from "./Akun.jsx";
 import Produk from "./Produk.jsx";
 import BookingService from "./BookingService.jsx";
 import Lacak from "./Lacak.jsx";
-import { serviceSteps } from "../data.js";
+import { STATUS_LABELS } from "../lib/api/mappers.js";
 
 const steps = [
   ["Booking Online", "Pilih perangkat, Masalah, Dan jadwal antar."],
@@ -12,9 +12,9 @@ const steps = [
   ["Setujui Biaya", "Diagnosa dan biaya final dikirim, tinggal pilih setuju atau tolak."],
   ["Ambil Unit", "Kabar masuk lewat WhatsApp, garansi servis 30 hari."],
 ];
-const prices = [
-  ["Hand Phone", Smartphone, [["Layar Pecah", 450], ["Baterai Drop", 250], ["Port Charger Rusak", 200], ["Lemot Atau Error Software", 200], ["Mati Total"]]],
-  ["Laptop", Laptop, [["Layar Pecah", 900], ["Baterai Drop", 450], ["Keyboard Rusak", 350], ["Panas Dan Kipas Berisik", 200], ["Lemot Atau Install Ulang", 100], ["Mati Total"]]],
+const defaultPrices = [
+  ["Hand Phone", Smartphone, [["Layar Pecah", 450000], ["Baterai Drop", 250000], ["Port Charger Rusak", 200000], ["Lemot Atau Error Software", 200000], ["Mati Total", 0]]],
+  ["Laptop", Laptop, [["Layar Pecah", 900000], ["Baterai Drop", 450000], ["Keyboard Rusak", 350000], ["Panas Dan Kipas Berisik", 200000], ["Lemot Atau Install Ulang", 100000], ["Mati Total", 0]]],
 ];
 const perks = [
   [ShieldCheck, "Garansi Tertulis", "Barang baru 12 bulan, second 3 bulan, servis 30 hari."],
@@ -22,31 +22,62 @@ const perks = [
   [Clock, "Status Transparan", "Setiap perubahan status akan kami kabari lewat WhatsApp."],
 ];
 
+const WA_NUMBER = process.env.NEXT_PUBLIC_STORE_WHATSAPP || "";
+
 export default function Beranda({ store, user, onAuth, onLogout }) {
-  const [view, setView] = useState("beranda"); // "beranda" | "produk" | "akun"
+  const [view, setView] = useState("beranda"); // "beranda" | "produk" | "service" | "lacak" | "akun"
+  const [trackQuery, setTrackQuery] = useState("");
   const [query, setQuery] = useState("");
   const [result, setResult] = useState("");
+  const [checking, setChecking] = useState(false);
   const input = useRef(null);
-  const queue = `${store.services.length} unit dikerjakan`;
+
+  const queue = `${store.queueCount ?? store.services.length} unit dikerjakan`;
+
+  const sp = store.customerSummary?.servicePrices;
+  const prices =
+    sp?.HP?.length || sp?.Laptop?.length
+      ? [
+          ["Hand Phone", Smartphone, (sp.HP || []).map((r) => [r.label, r.price])],
+          ["Laptop", Laptop, (sp.Laptop || []).map((r) => [r.label, r.price])],
+        ]
+      : defaultPrices;
+
   // Kembali ke Beranda dulu kalau sedang di halaman lain
   const home = (then) => {
     setView("beranda");
     setTimeout(then);
   };
-  const go = (id) => home(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" }));
 
-  const check = (e) => {
+  const openTrack = (code = "") => {
+    if (typeof code === "string" && code.trim()) {
+      setTrackQuery(code.trim());
+    }
+    setView("lacak");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const check = async (e) => {
     e.preventDefault();
-    const q = query.trim().toUpperCase().replace(/^NX/, "SRV");
-    const found = store.services.find((s) => s.code === q || s.detail.phone.replace(/\D/g, "") === q.replace(/[\s-]/g, ""));
-    setResult(found ? `${found.code}, ${found.unit}: ${serviceSteps[found.step]}` : "Unit tidak ditemukan.");
+    if (checking || !query.trim()) return;
+    setChecking(true);
+    setResult("Mencari status servis...");
+    try {
+      const found = await store.trackService(query.trim());
+      const label = STATUS_LABELS[found.status] || found.status;
+      setResult(`${found.code}, ${found.unit_name}: ${label}`);
+    } catch (err) {
+      setResult(err.message || "Unit tidak ditemukan.");
+    } finally {
+      setChecking(false);
+    }
   };
 
   const nav = [
     ["Beranda", House, () => home(() => window.scrollTo({ top: 0, behavior: "smooth" }))],
     ["Produk", ShoppingCart, () => { setView("produk"); window.scrollTo({ top: 0, behavior: "smooth" }); }],
     ["Service", Wrench, () => { setView("service"); window.scrollTo({ top: 0, behavior: "smooth" }); }],
-    ["Lacak", Send, () => { setView("lacak"); window.scrollTo({ top: 0, behavior: "smooth" }); }],
+    ["Lacak", Send, () => openTrack("")],
     [user ? user.name.split(" ")[0] : "Akun", User, () => setView("akun")],
   ];
 
@@ -67,7 +98,7 @@ export default function Beranda({ store, user, onAuth, onLogout }) {
               </button>
             ))}
           </nav>
-          <a href="https://wa.me/" target="_blank" rel="noreferrer" className="customer-wa-btn">
+          <a href={`https://wa.me/${WA_NUMBER}`} target="_blank" rel="noreferrer" className="customer-wa-btn">
             <MessageSquareText />Admin WhatsApp
           </a>
         </div>
@@ -75,24 +106,25 @@ export default function Beranda({ store, user, onAuth, onLogout }) {
 
       {view === "akun" && (
         <Akun
+          store={store}
           user={user}
           onAuth={onAuth}
           onLogout={onLogout}
           onHome={() => setView("beranda")}
-          onTrack={() => { setView("lacak"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+          onTrack={(code) => openTrack(typeof code === "string" ? code : "")}
           onBook={() => { setView("service"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
         />
       )}
-      {view === "produk" && <Produk />}
+      {view === "produk" && <Produk store={store} user={user} />}
       {view === "service" && (
         <BookingService
           store={store}
           user={user}
           onHome={() => home(() => window.scrollTo({ top: 0, behavior: "smooth" }))}
-          onTrack={() => { setView("lacak"); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+          onTrack={(code) => openTrack(typeof code === "string" ? code : "")}
         />
       )}
-      {view === "lacak" && <Lacak store={store} />}
+      {view === "lacak" && <Lacak key={trackQuery || "default"} store={store} initialQuery={trackQuery} />}
 
       {/* Disembunyikan supaya isian Cek Status tidak hilang */}
       <main hidden={view !== "beranda"} style={view !== "beranda" ? { display: "none" } : undefined} className="customer-main">
@@ -116,8 +148,10 @@ export default function Beranda({ store, user, onAuth, onLogout }) {
               <Send className="customer-track-card__icon" />
             </div>
             <p className="customer-track-card__desc">Tanpa Login, Bisa juga pakai nomor yang di daftarkan</p>
-            <input ref={input} value={query} onChange={(e) => setQuery(e.target.value)} required aria-label="Nomor servis atau WhatsApp" placeholder="Contoh: SRV-2048 atau 0812xxxx" className="customer-track-card__input" />
-            <button className="customer-track-card__btn">Cek Status Servis</button>
+            <input ref={input} value={query} onChange={(e) => setQuery(e.target.value)} required disabled={checking} aria-label="Nomor servis atau WhatsApp" placeholder="Contoh: SRV-2048 atau 0812xxxx" className="customer-track-card__input" />
+            <button className="customer-track-card__btn" disabled={checking}>
+              {checking ? "Mencari..." : "Cek Status Servis"}
+            </button>
             <p role="status" className="customer-track-card__status">{result}</p>
             <p className="customer-track-card__queue">Antrian servis hari ini:<b>{queue}</b></p>
           </form>
@@ -149,7 +183,9 @@ export default function Beranda({ store, user, onAuth, onLogout }) {
                   {rows.map(([name, price]) => (
                     <div key={name} className="customer-price-row">
                       <dt>{name}</dt>
-                      <dd className={`customer-price-val ${price ? "" : "customer-price-val--check"}`}>{price ? `Mulai Rp ${price}.000` : "Cek Dulu"}</dd>
+                      <dd className={`customer-price-val ${price ? "" : "customer-price-val--check"}`}>
+                        {price ? `Mulai Rp ${Number(price).toLocaleString("id-ID")}` : "Cek Dulu"}
+                      </dd>
                     </div>
                   ))}
                 </dl>
