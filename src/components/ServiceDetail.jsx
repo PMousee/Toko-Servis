@@ -9,7 +9,7 @@ function toWaPhone(raw) {
   return digits;
 }
 
-export default function ServiceDetail({ item, technicians = fallbackTechs, onClose, onStep, onReject, onHandover }) {
+export default function ServiceDetail({ item, technicians = fallbackTechs, onClose, onStep, onReject, onHandover, onSendToKasir }) {
   const ref = useRef(null);
   const techList = technicians?.length ? technicians : fallbackTechs;
   const [message, setMessage] = useState("");
@@ -89,7 +89,9 @@ export default function ServiceDetail({ item, technicians = fallbackTechs, onClo
             `Halo ${item.customer}, unit ${item.unit} (${item.code}) sudah selesai diperbaiki dan siap diambil di NexService, Jl. Braga No.50. Total tagihan: ${detail.cost}.`,
           ),
       ],
-      ["Serahkan unit dan bayar", "primary", () => runAction(() => onHandover())],
+      onSendToKasir
+        ? ["Bayar di Kasir", "primary", () => onSendToKasir(item.code)]
+        : ["Serahkan unit dan bayar", "primary", () => runAction(() => onHandover())],
     ],
   }[step] || [];
 

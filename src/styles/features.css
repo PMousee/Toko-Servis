@@ -87,6 +87,66 @@
   color: #fff600;
 }
 
+.kasir-product__stock--ready {
+  color: #5cff5c;
+}
+
+.kasir-product__stock--selected {
+  color: var(--color-cyan-neon);
+}
+
+.kasir-product__code {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--color-cyan-300);
+}
+
+.kasir-product--selected {
+  border-color: var(--color-cyan-neon);
+  box-shadow: 0 0 0 1px var(--color-cyan-neon);
+}
+
+.kasir-chip-divider {
+  width: 1px;
+  align-self: stretch;
+  margin: 0.2rem 0.15rem;
+  background-color: rgb(255 255 255 / 0.3);
+}
+
+.kasir-service-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.kasir-service-chip__count {
+  display: inline-grid;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  padding: 0 0.35rem;
+  place-items: center;
+  border-radius: 9999px;
+  background-color: rgb(255 255 255 / 0.18);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.kasir-service-chip__count--ready {
+  background-color: #5cff5c;
+  color: #092126;
+}
+
+.kasir-cart__section-label {
+  font-family: var(--font-jakarta);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-cyan-300);
+}
+
 .kasir-empty {
   text-align: center;
 }

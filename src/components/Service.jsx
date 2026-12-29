@@ -101,7 +101,7 @@ function Intake({ onClose, onSave }) {
   );
 }
 
-export default function Service({ store, intake, setIntake, onMenuClick }) {
+export default function Service({ store, intake, setIntake, onMenuClick, onSendToKasir }) {
   const { services: list, technicians, createService, uploadServicePhoto, setStep, rejectService, removeService } = store;
   const techList = technicians?.length ? technicians : fallbackTechs;
   const [query, setQuery] = useState("");
@@ -219,6 +219,14 @@ export default function Service({ store, intake, setIntake, onMenuClick }) {
             await removeService(openCode);
             setOpenCode(null);
           }}
+          onSendToKasir={
+            onSendToKasir
+              ? (code) => {
+                  setOpenCode(null);
+                  onSendToKasir(code);
+                }
+              : undefined
+          }
         />
       )}
       {intake && <Intake onClose={() => setIntake(false)} onSave={add} />}

@@ -1,31 +1,64 @@
 import { useState } from "react";
-import { Menu, Minus, Plus } from "lucide-react";
+import { Menu, Minus, Plus, X } from "lucide-react";
 import Card from "./Card.jsx";
 import { categories, payMethods } from "../data.js";
 
-const rupiah = (n) => `RP ${n.toLocaleString("id-ID")}`;
+const rupiah = (n) => `RP ${Number(n || 0).toLocaleString("id-ID")}`;
 const chip = (active) => `chip-btn ${active ? "chip-btn--active" : ""}`;
 
-export default function Kasir({ store, onMenuClick }) {
-  const { products, addSale } = store;
+export default function Kasir({
+  store,
+  onMenuClick,
+  category: controlledCategory,
+  setCategory: setControlledCategory,
+  selectedServiceCodes: controlledServiceCodes,
+  setSelectedServiceCodes: setControlledServiceCodes,
+}) {
+  const { products, services = [], checkoutKasir } = store;
   const find = (id) => products.find((p) => p.id === Number(id));
   const [cart, setCart] = useState({}); // { idProduk: jumlah }
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("Semua");
+  const [localCategory, setLocalCategory] = useState("Semua");
+  const [localServiceCodes, setLocalServiceCodes] = useState([]);
   const [method, setMethod] = useState("Tunai");
   const [received, setReceived] = useState("");
   const [message, setMessage] = useState("");
   const [paying, setPaying] = useState(false);
 
-  const shown = products.filter(
+  const category = controlledCategory ?? localCategory;
+  const setCategory = setControlledCategory ?? setLocalCategory;
+  const selectedServiceCodes = controlledServiceCodes ?? localServiceCodes;
+  const setSelectedServiceCodes = setControlledServiceCodes ?? setLocalServiceCodes;
+
+  const isServiceTab = category === "Servis";
+  const readyServices = services.filter((s) => s.step === 4);
+  const q = query.trim().toLowerCase();
+
+  // Tab Semua & kategori produk hanya menampilkan produk (terpisah dari servis)
+  const shownProducts = products.filter(
     (p) =>
       (category === "Semua" || p.category === category) &&
-      p.name.toLowerCase().includes(query.trim().toLowerCase()),
+      `${p.name} ${p.spec}`.toLowerCase().includes(q),
   );
+
+  // Tab Servis hanya menampilkan tiket servis yang sudah selesai (Siap Diambil)
+  const shownServices = readyServices.filter((s) =>
+    `${s.code} ${s.unit} ${s.customer} ${s.detail?.work || ""} ${s.detail?.complaint || ""}`
+      .toLowerCase()
+      .includes(q),
+  );
+
   const lines = Object.entries(cart)
     .filter(([id]) => find(id) && find(id).stock > 0)
     .map(([id, qty]) => ({ ...find(id), qty: Math.min(qty, find(id).stock) }));
-  const total = lines.reduce((sum, l) => sum + l.price * l.qty, 0);
+  const serviceLines = selectedServiceCodes
+    .map((code) => readyServices.find((s) => s.code === code))
+    .filter(Boolean);
+
+  const productTotal = lines.reduce((sum, l) => sum + l.price * l.qty, 0);
+  const serviceTotal = serviceLines.reduce((sum, s) => sum + Number(s.detail?.costNumber || 0), 0);
+  const total = productTotal + serviceTotal;
+  const hasItems = lines.length > 0 || serviceLines.length > 0;
   const paid = method !== "Tunai" || received === "" ? total : Number(received);
 
   const change = (id, delta) => {
@@ -41,14 +74,32 @@ export default function Kasir({ store, onMenuClick }) {
     });
   };
 
+  const toggleService = (code) => {
+    setMessage("");
+    setSelectedServiceCodes((prev) =>
+      prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code],
+    );
+  };
+
   const pay = async () => {
-    if (paying || total === 0 || paid < total) return;
+    if (paying || !hasItems || paid < total) return;
     setPaying(true);
     setMessage("");
     try {
-      const res = await addSale(lines, method, method === "Tunai" ? received : null);
-      setMessage(res?.message || `Pembayaran ${method} tercatat. Kembalian ${rupiah(paid - total)}.`);
+      const codes = serviceLines.map((s) => s.code);
+      const res = await checkoutKasir({
+        lines,
+        serviceCodes: codes,
+        method,
+        amountReceived: method === "Tunai" ? received : null,
+      });
+      const parts = [];
+      if (res?.sale?.invoice_code) parts.push(`Produk (${res.sale.invoice_code})`);
+      if (codes.length > 0) parts.push(`Servis ${codes.join(", ")}`);
+      const changeText = method === "Tunai" ? ` Kembalian ${rupiah(paid - total)}.` : "";
+      setMessage(`Pembayaran ${method} untuk ${parts.join(" & ")} tercatat.${changeText}`);
       setCart({});
+      setSelectedServiceCodes([]);
       setReceived("");
     } catch (err) {
       setMessage(err.message || "Gagal memproses pembayaran.");
@@ -65,7 +116,11 @@ export default function Kasir({ store, onMenuClick }) {
         </button>
         <div>
           <h1 className="page-title">KASIR</h1>
-          <p className="page-subtitle">Ketuk Produk Untuk Menambahkan Ke Keranjang</p>
+          <p className="page-subtitle">
+            {isServiceTab
+              ? "Ketuk Unit Servis Siap Diambil Untuk Memproses Pembayaran"
+              : "Ketuk Produk Untuk Menambahkan Ke Keranjang"}
+          </p>
         </div>
       </header>
 
@@ -75,8 +130,8 @@ export default function Kasir({ store, onMenuClick }) {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari Nama Produk"
-            aria-label="Cari nama produk"
+            placeholder={isServiceTab ? "Cari Kode Servis, Unit, atau Pelanggan" : "Cari Nama Produk"}
+            aria-label={isServiceTab ? "Cari tiket servis siap diambil" : "Cari nama produk"}
             className="search-input"
           />
           <div className="chip-row">
@@ -85,44 +140,110 @@ export default function Kasir({ store, onMenuClick }) {
                 {c}
               </button>
             ))}
+            <span className="kasir-chip-divider" aria-hidden="true" />
+            <button
+              type="button"
+              onClick={() => setCategory("Servis")}
+              className={`${chip(isServiceTab)} kasir-service-chip`}
+            >
+              <span>Servis</span>
+              <span
+                className={`kasir-service-chip__count ${
+                  readyServices.length > 0 ? "kasir-service-chip__count--ready" : ""
+                }`}
+              >
+                {readyServices.length}
+              </span>
+            </button>
           </div>
-          <div className="kasir-grid">
-            {shown.map((p) => {
-              const left = p.stock - (cart[p.id] ?? 0);
-              const stockClass = left === 0 ? "kasir-product__stock--empty" : left <= 3 ? "kasir-product__stock--low" : "";
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  disabled={left === 0 || paying}
-                  onClick={() => change(p.id, 1)}
-                  className="kasir-product"
-                >
-                  <span className="kasir-product__name">{p.name}</span>
-                  <span className="kasir-product__spec">{p.spec}</span>
-                  <span className="kasir-product__price">{rupiah(p.price)}</span>
-                  <span className={`kasir-product__stock ${stockClass}`}>
-                    Stock {left}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          {shown.length === 0 && (
-            <p className="kasir-empty">
-              {store.loading
-                ? "Memuat produk..."
-                : products.length === 0
-                  ? "Belum ada produk. Tambahkan barang terlebih dahulu di menu Stock."
-                  : "Produk tidak ditemukan."}
-            </p>
+
+          {isServiceTab ? (
+            <>
+              <div className="kasir-grid">
+                {shownServices.map((s) => {
+                  const inCart = selectedServiceCodes.includes(s.code);
+                  const cost = Number(s.detail?.costNumber || 0);
+                  const workText = s.detail?.work && s.detail.work !== "-" ? s.detail.work : s.detail?.complaint;
+                  return (
+                    <button
+                      key={s.code}
+                      type="button"
+                      disabled={paying}
+                      onClick={() => toggleService(s.code)}
+                      className={`kasir-product kasir-product--service ${inCart ? "kasir-product--selected" : ""}`}
+                    >
+                      <span className="kasir-product__code">{s.code}</span>
+                      <span className="kasir-product__name">{s.unit}</span>
+                      <span className="kasir-product__spec">
+                        {s.customer}{workText ? ` · ${workText}` : ""}
+                      </span>
+                      <span className="kasir-product__price">{rupiah(cost)}</span>
+                      <span
+                        className={`kasir-product__stock ${
+                          inCart ? "kasir-product__stock--selected" : "kasir-product__stock--ready"
+                        }`}
+                      >
+                        {inCart ? "Di Keranjang" : "Siap Diambil"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              {shownServices.length === 0 && (
+                <p className="kasir-empty">
+                  {store.loading
+                    ? "Memuat daftar servis..."
+                    : readyServices.length === 0
+                      ? "Belum ada unit servis yang siap diambil."
+                      : "Tiket servis tidak ditemukan."}
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="kasir-grid">
+                {shownProducts.map((p) => {
+                  const left = p.stock - (cart[p.id] ?? 0);
+                  const stockClass = left === 0 ? "kasir-product__stock--empty" : left <= 3 ? "kasir-product__stock--low" : "";
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      disabled={left === 0 || paying}
+                      onClick={() => change(p.id, 1)}
+                      className="kasir-product"
+                    >
+                      <span className="kasir-product__name">{p.name}</span>
+                      <span className="kasir-product__spec">{p.spec}</span>
+                      <span className="kasir-product__price">{rupiah(p.price)}</span>
+                      <span className={`kasir-product__stock ${stockClass}`}>
+                        Stock {left}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              {shownProducts.length === 0 && (
+                <p className="kasir-empty">
+                  {store.loading
+                    ? "Memuat produk..."
+                    : products.length === 0
+                      ? "Belum ada produk. Tambahkan barang terlebih dahulu di menu Stock."
+                      : "Produk tidak ditemukan."}
+                </p>
+              )}
+            </>
           )}
         </div>
 
         <Card className="kasir-cart">
           <h2 className="kasir-cart__title">Keranjang</h2>
           <ul className="kasir-cart__list">
-            {lines.length === 0 && <li>Keranjang Kosong</li>}
+            {!hasItems && <li>Keranjang Kosong</li>}
+
+            {lines.length > 0 && serviceLines.length > 0 && (
+              <li className="kasir-cart__section-label">Produk</li>
+            )}
             {lines.map((l) => (
               <li key={l.id} className="kasir-cart__item">
                 <span className="kasir-cart__item-info">
@@ -137,6 +258,30 @@ export default function Kasir({ store, onMenuClick }) {
                   {l.qty}
                   <button type="button" disabled={paying || l.qty >= l.stock} onClick={() => change(l.id, 1)} aria-label={`Tambah ${l.name}`} className="kasir-qty-btn">
                     <Plus />
+                  </button>
+                </span>
+              </li>
+            ))}
+
+            {serviceLines.length > 0 && (
+              <li className="kasir-cart__section-label">Servis Siap Diambil</li>
+            )}
+            {serviceLines.map((s) => (
+              <li key={s.code} className="kasir-cart__item">
+                <span className="kasir-cart__item-info">
+                  {s.code} · {s.unit}
+                  <br />
+                  {s.customer} · {rupiah(s.detail?.costNumber || 0)}
+                </span>
+                <span className="kasir-cart__qty-controls">
+                  <button
+                    type="button"
+                    disabled={paying}
+                    onClick={() => toggleService(s.code)}
+                    aria-label={`Hapus ${s.code} dari keranjang`}
+                    className="kasir-qty-btn"
+                  >
+                    <X />
                   </button>
                 </span>
               </li>
@@ -169,7 +314,7 @@ export default function Kasir({ store, onMenuClick }) {
             </label>
           )}
           {paid < total && <p className="kasir-cart__warning">Uang kurang {rupiah(total - paid)}.</p>}
-          <button type="button" onClick={pay} disabled={paying || total === 0 || paid < total} className="kasir-cart__pay">
+          <button type="button" onClick={pay} disabled={paying || !hasItems || paid < total} className="kasir-cart__pay">
             {paying ? "Memproses..." : "Bayar"}
           </button>
           <p role="status" className="kasir-cart__status">{message}</p>

@@ -258,6 +258,42 @@ export default function useStore(user) {
     return res;
   };
 
+  const checkoutKasir = async ({ lines = [], serviceCodes = [], method = "Tunai", amountReceived = null }) => {
+    let saleRes = null;
+    const handoverResults = [];
+
+    try {
+      if (lines.length > 0) {
+        const isProductOnly = serviceCodes.length === 0;
+        const payload = {
+          items: lines.map((l) => ({
+            product_id: l.id,
+            qty: l.qty,
+            variant: l.variant || "Standar",
+          })),
+          payment_method: method,
+          amount_received:
+            isProductOnly && method === "Tunai" && amountReceived !== "" && amountReceived !== null
+              ? Number(amountReceived)
+              : null,
+        };
+        saleRes = await apiRequest("/api/sales", { method: "POST", body: payload });
+      }
+
+      for (const code of serviceCodes) {
+        const hRes = await apiRequest(`/api/services/${encodeURIComponent(code)}/handover`, {
+          method: "POST",
+          body: { payment_method: method },
+        });
+        handoverResults.push(hRes);
+      }
+    } finally {
+      await refresh();
+    }
+
+    return { sale: saleRes?.sale || null, handovers: handoverResults };
+  };
+
   // --- Tracking & Customer Approval ---
   const trackService = useCallback(async (query) => {
     const res = await apiRequest(`/api/tracking?q=${encodeURIComponent(query)}`);
@@ -295,6 +331,7 @@ export default function useStore(user) {
     restockProduct,
     deleteProduct,
     addSale,
+    checkoutKasir,
     createOrder,
     uploadServicePhoto,
     createService,

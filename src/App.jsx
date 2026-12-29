@@ -16,6 +16,14 @@ export default function App({ store, user, onLogout }) {
   const [page, setPage] = useState("DashBoard");
   const [intake, setIntake] = useState(false);
   const [selectedDay, setSelectedDay] = useState(today);
+  const [kasirCategory, setKasirCategory] = useState("Semua");
+  const [kasirServiceCodes, setKasirServiceCodes] = useState([]);
+
+  const sendServiceToKasir = (code) => {
+    setKasirCategory("Servis");
+    setKasirServiceCodes((prev) => (prev.includes(code) ? prev : [...prev, code]));
+    setPage("Kasir");
+  };
 
   return (
     <div className="admin-shell">
@@ -34,10 +42,23 @@ export default function App({ store, user, onLogout }) {
       <main className="admin-main">
         {/* Disembunyikan, bukan dilepas, supaya keranjang dan status tidak hilang */}
         <div hidden={page !== "Kasir"}>
-          <Kasir store={store} onMenuClick={() => setMenuOpen(true)} />
+          <Kasir
+            store={store}
+            onMenuClick={() => setMenuOpen(true)}
+            category={kasirCategory}
+            setCategory={setKasirCategory}
+            selectedServiceCodes={kasirServiceCodes}
+            setSelectedServiceCodes={setKasirServiceCodes}
+          />
         </div>
         <div hidden={page !== "Service"}>
-          <Service store={store} intake={intake} setIntake={setIntake} onMenuClick={() => setMenuOpen(true)} />
+          <Service
+            store={store}
+            intake={intake}
+            setIntake={setIntake}
+            onMenuClick={() => setMenuOpen(true)}
+            onSendToKasir={sendServiceToKasir}
+          />
         </div>
         <div hidden={page !== "Stock"}>
           <Stock store={store} onMenuClick={() => setMenuOpen(true)} />
@@ -49,7 +70,10 @@ export default function App({ store, user, onLogout }) {
           <div className="dashboard-container">
             <Header
               onMenuClick={() => setMenuOpen(true)}
-              onNewSale={() => setPage("Kasir")}
+              onNewSale={() => {
+                setKasirCategory("Semua");
+                setPage("Kasir");
+              }}
               onNewService={() => {
                 setPage("Service");
                 setIntake(true);
@@ -58,7 +82,7 @@ export default function App({ store, user, onLogout }) {
             <StatsBar store={store} />
 
             <div className="dashboard-mid-grid">
-              <ActionList store={store} />
+              <ActionList store={store} onSendToKasir={sendServiceToKasir} />
               <WeeklyChart sales={store.sales} selectedDay={selectedDay} onSelect={setSelectedDay} />
             </div>
 

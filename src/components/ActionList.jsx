@@ -22,7 +22,7 @@ function FilterChip({ label, active, onClick }) {
   );
 }
 
-export default function ActionList({ store }) {
+export default function ActionList({ store, onSendToKasir }) {
   const [activeTab, setActiveTab] = useState("all");
 
   const [openCode, setOpenCode] = useState(null);
@@ -111,6 +111,14 @@ export default function ActionList({ store }) {
             await removeService(openCode);
             setOpenCode(null);
           }}
+          onSendToKasir={
+            onSendToKasir
+              ? (code) => {
+                  setOpenCode(null);
+                  onSendToKasir(code);
+                }
+              : undefined
+          }
         />
       )}
 
