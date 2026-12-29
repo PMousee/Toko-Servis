@@ -116,6 +116,10 @@ export default function BookingService({ store, user, onTrack, onHome }) {
 
   const submitBooking = async (e) => {
     e.preventDefault();
+    if (step < 4) {
+      nextStep();
+      return;
+    }
     if (submitting) return;
     setError("");
     if (!customerName.trim() || !phone.trim()) {
@@ -431,6 +435,7 @@ export default function BookingService({ store, user, onTrack, onHome }) {
 
                 {step < 4 ? (
                   <button
+                    key="next-step"
                     type="button"
                     onClick={nextStep}
                     className="booking-btn booking-btn--primary"
@@ -442,7 +447,7 @@ export default function BookingService({ store, user, onTrack, onHome }) {
                         : "Lanjut ke Data Diri"}
                   </button>
                 ) : (
-                  <button type="submit" disabled={submitting} className="booking-btn booking-btn--primary">
+                  <button key="submit-booking" type="submit" disabled={submitting} className="booking-btn booking-btn--primary">
                     {submitting ? "Mengirim..." : "Konfirmasi Booking"}
                   </button>
                 )}
