@@ -21,7 +21,10 @@ function summarize(sales) {
 }
 
 export default function SoldItems({ dayLabel, sales }) {
-  const daySales = sales.filter((s) => s.day === dayLabel);
+  const since = new Date();
+  since.setHours(0, 0, 0, 0);
+  since.setDate(since.getDate() - 6);
+  const daySales = sales.filter((s) => new Date(s.date) >= since && s.day === dayLabel);
   const { summary, categories, items } = summarize(daySales);
 
   return (

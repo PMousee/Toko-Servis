@@ -9,11 +9,6 @@ import {
 } from "lucide-react";
 import { formatTimeId, STATUS_LABELS, STATUS_TO_STEP } from "../lib/api/mappers.js";
 
-const DEFAULT_PILLS = [
-  { code: "SRV-2048", pillLabel: "#SRV-2048 (Perlu Setuju)" },
-  { code: "SRV-1892", pillLabel: "#SRV-1892 (Siap Ambil)" },
-];
-
 const rupiah = (n) => `Rp ${Number(n || 0).toLocaleString("id-ID")}`;
 
 function mapApiTicket(t) {
@@ -118,19 +113,19 @@ function mapApiTicket(t) {
 }
 
 export default function Lacak({ store, initialQuery = "" }) {
-  const myTickets = (store?.customerSummary?.history || [])
+  const pills = (store?.customerSummary?.history || [])
     .filter((h) => h.type === "Servis" && h.code)
-    .slice(0, 3)
+    .slice(0, 4)
     .map((h) => ({ code: h.code, pillLabel: `#${h.code} (${h.badge})` }));
 
-  const pills = myTickets.length > 0 ? myTickets : DEFAULT_PILLS;
-  const defaultCode = initialQuery || pills[0]?.code || "SRV-2048";
+  const defaultCode = initialQuery || pills[0]?.code || "";
 
   const [query, setQuery] = useState(defaultCode);
   const [activeCode, setActiveCode] = useState(defaultCode);
   const [current, setCurrent] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(defaultCode));
   const [notFound, setNotFound] = useState(false);
+  const [searchedQuery, setSearchedQuery] = useState("");
   const [actionMsg, setActionMsg] = useState("");
   const [deciding, setDeciding] = useState(false);
 
@@ -138,11 +133,13 @@ export default function Lacak({ store, initialQuery = "" }) {
 
   const loadTicket = useCallback(
     async (searchText) => {
-      if (!searchText?.trim()) return;
+      const clean = searchText?.trim();
+      if (!clean) return;
       setLoading(true);
       setNotFound(false);
+      setSearchedQuery(clean);
       try {
-        const ticket = await trackService(searchText.trim());
+        const ticket = await trackService(clean);
         setCurrent(mapApiTicket(ticket));
         setActiveCode(ticket.code);
       } catch {
@@ -156,8 +153,10 @@ export default function Lacak({ store, initialQuery = "" }) {
   );
 
   useEffect(() => {
-    let active = true;
     const target = initialQuery || defaultCode;
+    if (!target) return;
+
+    let active = true;
     trackService(target)
       .then((ticket) => {
         if (!active) return;
@@ -169,6 +168,7 @@ export default function Lacak({ store, initialQuery = "" }) {
         if (!active) return;
         setCurrent(null);
         setNotFound(true);
+        setSearchedQuery(target);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -227,18 +227,20 @@ export default function Lacak({ store, initialQuery = "" }) {
       <div className="lacak-top">
         <div className="lacak-top__left">
           <h1 className="lacak-title">Lacak Status Servis</h1>
-          <div className="lacak-pills">
-            {pills.map((t) => (
-              <button
-                key={t.code}
-                type="button"
-                onClick={() => pickSample(t.code)}
-                className={`lacak-pill ${activeCode === t.code && !notFound ? "lacak-pill--active" : ""}`}
-              >
-                {t.pillLabel}
-              </button>
-            ))}
-          </div>
+          {pills.length > 0 && (
+            <div className="lacak-pills">
+              {pills.map((t) => (
+                <button
+                  key={t.code}
+                  type="button"
+                  onClick={() => pickSample(t.code)}
+                  className={`lacak-pill ${activeCode === t.code && !notFound ? "lacak-pill--active" : ""}`}
+                >
+                  {t.pillLabel}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <form onSubmit={handleSearch} className="lacak-search">
@@ -247,7 +249,7 @@ export default function Lacak({ store, initialQuery = "" }) {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="SRV-2048 atau nomor HP"
+            placeholder="SRV-0001 atau nomor HP"
             aria-label="Nomor servis atau nomor HP"
             className="lacak-search__input"
           />
@@ -261,11 +263,18 @@ export default function Lacak({ store, initialQuery = "" }) {
         <div className="lacak-card lacak-empty">
           <p>Memuat status servis...</p>
         </div>
-      ) : notFound || !current ? (
+      ) : notFound ? (
         <div className="lacak-card lacak-empty">
           <p>
-            Data servis untuk <strong>&ldquo;{query}&rdquo;</strong> tidak ditemukan. Coba pilih{" "}
-            <strong>#SRV-2048</strong> atau <strong>#SRV-1892</strong> di atas.
+            Data servis untuk <strong>&ldquo;{searchedQuery || query}&rdquo;</strong> tidak ditemukan.
+            Pastikan kode servis atau nomor HP yang dimasukkan sudah benar.
+          </p>
+        </div>
+      ) : !current ? (
+        <div className="lacak-card lacak-empty">
+          <p>
+            Belum ada tiket servis aktif. Buat booking di menu <strong>Service</strong> atau masukkan
+            kode servis / nomor HP pada kolom pencarian di atas.
           </p>
         </div>
       ) : (

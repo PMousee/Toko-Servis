@@ -278,7 +278,11 @@ export default function Produk({ store, user }) {
 
       {shown.length === 0 && (
         <p className="produk-empty">
-          {store?.loading ? "Memuat katalog produk..." : "Produk tidak ditemukan."}
+          {store?.loading
+            ? "Memuat katalog produk..."
+            : catalog.length === 0
+              ? "Belum ada produk tersedia saat ini."
+              : "Produk tidak ditemukan."}
         </p>
       )}
 

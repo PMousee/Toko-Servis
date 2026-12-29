@@ -109,7 +109,13 @@ export default function Kasir({ store, onMenuClick }) {
             })}
           </div>
           {shown.length === 0 && (
-            <p className="kasir-empty">{store.loading ? "Memuat produk..." : "Produk tidak ditemukan."}</p>
+            <p className="kasir-empty">
+              {store.loading
+                ? "Memuat produk..."
+                : products.length === 0
+                  ? "Belum ada produk. Tambahkan barang terlebih dahulu di menu Stock."
+                  : "Produk tidak ditemukan."}
+            </p>
           )}
         </div>
 

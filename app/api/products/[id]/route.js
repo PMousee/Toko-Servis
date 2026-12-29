@@ -38,6 +38,10 @@ export async function PATCH(request, { params }) {
   if (!parsed.success) return fail(formatZodError(parsed.error), 400);
 
   const patch = { ...parsed.data };
+  if (patch.spec !== undefined && patch.condition === undefined) {
+    if (patch.spec.toLowerCase().includes("second")) patch.condition = "Second";
+    else if (patch.spec.toLowerCase().includes("baru")) patch.condition = "Baru";
+  }
   if (patch.price !== undefined && patch.cost_price === undefined) {
     patch.cost_price = Math.round(patch.price * 0.75);
   }

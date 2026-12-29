@@ -41,7 +41,7 @@ Jika Anda ingin menyambungkan ke proyek Supabase baru:
    - Kebijakan Row Level Security (RLS) di seluruh tabel `public`
    - RPC atomik (`process_pos_sale`, `create_online_order`, `create_service_ticket`, `handover_service_ticket`, `restock_product`, `lookup_service_ticket`, `respond_service_approval`, `register_customer`, `get_public_queue_count`)
    - Storage bucket `service-photos` beserta kebijakan aksesnya
-4. Jalankan seluruh isi file [`supabase/seed.sql`](./supabase/seed.sql) untuk mengisi teknisi, katalog produk & sparepart, harga estimasi servis, tiket contoh, histori penjualan 7 hari, dan 2 akun demo.
+4. Jalankan seluruh isi file [`supabase/seed.sql`](./supabase/seed.sql) untuk mengisi data master teknisi, daftar estimasi harga layanan servis, dan 2 akun demo (produk/stok dan transaksi dimulai kosong agar langsung siap digunakan dari nol).
 
 ---
 

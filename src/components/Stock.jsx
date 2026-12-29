@@ -100,7 +100,13 @@ export default function Stock({ store, onMenuClick }) {
           );
         })}
         {shown.length === 0 && (
-          <li className="stock-empty">{store.loading ? "Memuat stok..." : "Barang tidak ditemukan."}</li>
+          <li className="stock-empty">
+            {store.loading
+              ? "Memuat stok..."
+              : items.length === 0
+                ? "Belum ada stok barang. Klik Tambah Barang untuk menambahkan."
+                : "Barang tidak ditemukan."}
+          </li>
         )}
       </ul>
 

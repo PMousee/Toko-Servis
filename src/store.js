@@ -35,6 +35,7 @@ export default function useStore(user) {
   const [queueCount, setQueueCount] = useState(0);
   const [customerSummary, setCustomerSummary] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [loadedUserId, setLoadedUserId] = useState(null);
   const [error, setError] = useState("");
 
   const userId = user?.id || null;
@@ -108,6 +109,7 @@ export default function useStore(user) {
         setCustomerSummary(null);
         setQueueCount(0);
         setError("");
+        setLoadedUserId(null);
         setLoading(false);
       });
       return () => {
@@ -126,7 +128,10 @@ export default function useStore(user) {
         setError(err.message || "Gagal memuat data dari server.");
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) {
+          setLoadedUserId(userId);
+          setLoading(false);
+        }
       });
 
     return () => {
@@ -272,7 +277,7 @@ export default function useStore(user) {
     technicians,
     queueCount,
     customerSummary,
-    loading,
+    loading: loading || (Boolean(userId) && loadedUserId !== userId),
     error,
     refresh,
     setProducts,

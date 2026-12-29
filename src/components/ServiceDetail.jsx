@@ -101,6 +101,11 @@ export default function ServiceDetail({ item, technicians = fallbackTechs, onClo
 
   const infoRows = [
     ["Keluhan", detail.complaint],
+    ...(detail.deliveryMethod && detail.deliveryMethod !== "Antar Sendiri ke Toko"
+      ? [["Pengiriman", detail.deliveryMethod]]
+      : []),
+    ...(detail.pickupAddress ? [["Alamat Jemput", detail.pickupAddress]] : []),
+    ...(detail.customerNote ? [["Catatan", detail.customerNote]] : []),
     ...(step > 0 ? [["Teknisi", detail.technician]] : []),
   ];
 

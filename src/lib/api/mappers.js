@@ -86,7 +86,7 @@ export function mapServiceTicketForAdmin(ticket) {
       phone: ticket.customer_phone || "-",
       complaint: ticket.complaint || "-",
       technician: ticket.technician_name || "-",
-      work: ticket.diagnosis_work || ticket.delivery_method || "-",
+      work: ticket.diagnosis_work || "-",
       partType: ticket.part_type || "Cek Diagnosa",
       cost: activeCost > 0 ? `RP ${activeCost.toLocaleString("id-ID")}` : "-",
       costNumber: activeCost,

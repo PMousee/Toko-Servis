@@ -83,7 +83,7 @@ export default function Login({ onLogin, onRegister }) {
               </label>
               <label className="login-form__label">
                 Nomor WhatsApp
-                <input name="phone" type="tel" autoComplete="tel" className="login-form__input" placeholder="0812xxxxxxxx" disabled={submitting} />
+                <input name="phone" type="tel" required autoComplete="tel" className="login-form__input" placeholder="0812xxxxxxxx" disabled={submitting} />
               </label>
             </>
           )}

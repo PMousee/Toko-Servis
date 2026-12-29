@@ -55,7 +55,7 @@ export async function GET(request) {
   const serviceRevenue = (servicePays || []).reduce((acc, p) => acc + Number(p.amount || 0), 0);
   const totalRevenue = goods + serviceRevenue;
   const grossProfit = totalRevenue - cogs;
-  const operational = 50000 * opDays;
+  const operational = totalRevenue > 0 ? 50000 * opDays : 0;
   const netProfit = grossProfit - operational;
 
   return ok({

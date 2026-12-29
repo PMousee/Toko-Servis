@@ -50,7 +50,9 @@ export default function Laporan({ store, onMenuClick }) {
   const fallbackGoods = sum(sold, (s) => s.price * s.qty);
   const fallbackService = sum(store.income.filter(inPeriod), (i) => i.amount);
   const fallbackCost = Math.round(fallbackGoods * 0.75);
-  const fallbackOperational = 50000 * { "Hari Ini": 1, "7 Hari": 7, "Bulan Ini": now.getDate() }[period];
+  const fallbackTotalRev = fallbackGoods + fallbackService;
+  const fallbackOperational =
+    fallbackTotalRev > 0 ? 50000 * { "Hari Ini": 1, "7 Hari": 7, "Bulan Ini": now.getDate() }[period] : 0;
 
   const goods = report?.summary?.goods ?? fallbackGoods;
   const service = report?.summary?.serviceRevenue ?? fallbackService;
