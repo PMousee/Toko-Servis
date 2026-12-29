@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Logo from "./Logo.jsx";
 
 export default function Login({ onLogin, onRegister }) {
   const [register, setRegister] = useState(false);
@@ -47,7 +48,7 @@ export default function Login({ onLogin, onRegister }) {
       <div className="login-grid">
         <section className="login-hero">
           <div className="login-hero__brand">
-            <span className="login-hero__logo">NX</span>
+            <Logo className="login-hero__logo" />
             <div>
               <b className="login-hero__brand-name">NexService</b>
               <span className="login-hero__brand-sub">Toko dan Service HP/Laptop</span>
@@ -71,7 +72,10 @@ export default function Login({ onLogin, onRegister }) {
 
         <form key={String(register)} onSubmit={submit} className="login-form">
           <div>
-            <div className="login-form__brand">NexService</div>
+            <div className="login-form__brand">
+              <Logo className="login-form__logo" />
+              <span>NexService</span>
+            </div>
             <h2 className="login-form__title">{register ? "Buat akun pelanggan" : "Selamat datang kembali"}</h2>
             <p className="login-form__subtitle">{register ? "Daftar untuk mulai menggunakan layanan." : "Masuk untuk melanjutkan ke dashboard Anda."}</p>
           </div>

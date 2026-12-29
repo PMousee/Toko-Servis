@@ -121,6 +121,7 @@ dialog::backdrop {
 .logo-default {
   width: 68px;
   height: 68px;
+  object-fit: contain;
 }
 
 .menu-btn {

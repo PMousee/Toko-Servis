@@ -51,9 +51,10 @@
 }
 
 .login-hero__logo {
-  font-family: var(--font-mulish);
-  font-size: 2.25rem;
-  font-weight: 800;
+  height: 44px;
+  width: auto;
+  object-fit: contain;
+  display: block;
 }
 
 .login-hero__brand-name {
@@ -123,10 +124,20 @@
 }
 
 .login-form__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
   font-family: var(--font-mulish);
   font-size: 1.875rem;
   font-weight: 800;
   color: var(--color-blue-ink-deep);
+}
+
+.login-form__logo {
+  height: 28px;
+  width: auto;
+  object-fit: contain;
+  display: block;
 }
 
 .login-form__title {
@@ -258,9 +269,10 @@
 }
 
 .customer-header__logo {
-  font-family: var(--font-mulish);
-  font-size: 1.875rem;
-  font-weight: 800;
+  height: 36px;
+  width: auto;
+  object-fit: contain;
+  display: block;
 }
 
 .customer-header__brand-text {
@@ -3230,7 +3242,7 @@
   }
 
   .customer-header__logo {
-    font-size: 1.5rem;
+    height: 28px;
   }
 
   .customer-header__brand {

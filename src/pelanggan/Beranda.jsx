@@ -4,6 +4,7 @@ import Akun from "./Akun.jsx";
 import Produk from "./Produk.jsx";
 import BookingService from "./BookingService.jsx";
 import Lacak from "./Lacak.jsx";
+import Logo from "../components/Logo.jsx";
 import { STATUS_LABELS } from "../lib/api/mappers.js";
 
 const steps = [
@@ -88,7 +89,7 @@ export default function Beranda({ store, user, onAuth, onLogout }) {
       <header className="customer-header">
         <div className="customer-header__inner">
           <div className="customer-header__brand">
-            <span className="customer-header__logo">NX</span>
+            <Logo className="customer-header__logo" />
             <p className="customer-header__brand-text"><b>NexService</b>Toko Dan Service HP/Laptop</p>
           </div>
           <nav className="customer-nav">
