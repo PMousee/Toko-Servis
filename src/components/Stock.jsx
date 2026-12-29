@@ -8,28 +8,57 @@ const status = (qty) =>
       ? ["Menipis", "stock-item__qty--low"]
       : ["Aman", "stock-item__qty--ok"];
 
-function PhotoPicker({ preview, disabled, onPick }) {
+const PHOTO_SLOTS = [
+  { key: "front", label: "Depan" },
+  { key: "side", label: "Samping" },
+  { key: "back", label: "Belakang" },
+];
+const EMPTY_PHOTOS = { front: "", side: "", back: "" };
+const EMPTY_FILES = { front: null, side: null, back: null };
+
+function PhotoSlotGrid({ previews, disabled, onPick, onRemove }) {
   return (
-    <label className="intake-photo">
-      {preview ? (
-        <img src={preview} alt="Foto produk" />
-      ) : (
-        <span>
-          <Camera className="intake-photo__icon" />
-          Tambah Foto
-        </span>
-      )}
-      <input
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        disabled={disabled}
-        className="sr-only"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) onPick(file, URL.createObjectURL(file));
-        }}
-      />
-    </label>
+    <div className="stock-photo-grid">
+      {PHOTO_SLOTS.map(({ key, label }) => {
+        const preview = previews[key];
+        return (
+          <div key={key} className="stock-photo-slot">
+            <label className="intake-photo stock-photo-slot__box">
+              {preview ? (
+                <img src={preview} alt={`Foto ${label}`} />
+              ) : (
+                <span>
+                  <Camera className="intake-photo__icon" />
+                  {label}
+                </span>
+              )}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                disabled={disabled}
+                className="sr-only"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) onPick(key, file, URL.createObjectURL(file));
+                  e.target.value = "";
+                }}
+              />
+            </label>
+            {preview && !disabled && (
+              <button
+                type="button"
+                onClick={() => onRemove(key)}
+                aria-label={`Hapus foto ${label}`}
+                className="stock-photo-slot__remove"
+              >
+                <X />
+              </button>
+            )}
+            <span className="stock-photo-slot__label">{label}</span>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -79,23 +108,56 @@ export default function Stock({ store, onMenuClick }) {
   const [filter, setFilter] = useState("Semua");
   const [query, setQuery] = useState("");
   const [modal, setModal] = useState(null); // { kind, item }
-  const [photoFile, setPhotoFile] = useState(null);
-  const [photoPreview, setPhotoPreview] = useState("");
+  const [photoFiles, setPhotoFiles] = useState(EMPTY_FILES);
+  const [photoPreviews, setPhotoPreviews] = useState(EMPTY_PHOTOS);
 
   const shown = items.filter(
     (i) => (filter === "Semua" || status(i.stock)[0] === filter) && i.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
 
   const openModal = (next) => {
-    setPhotoFile(null);
-    setPhotoPreview(next?.item?.image_url || "");
+    setPhotoFiles(EMPTY_FILES);
+    setPhotoPreviews({
+      front: next?.item?.images?.front || "",
+      side: next?.item?.images?.side || "",
+      back: next?.item?.images?.back || "",
+    });
     setModal(next);
   };
 
   const close = () => {
-    setPhotoFile(null);
-    setPhotoPreview("");
+    setPhotoFiles(EMPTY_FILES);
+    setPhotoPreviews(EMPTY_PHOTOS);
     setModal(null);
+  };
+
+  const handlePickPhoto = (slotKey, file, previewUrl) => {
+    setPhotoFiles((prev) => ({ ...prev, [slotKey]: file }));
+    setPhotoPreviews((prev) => {
+      if (prev[slotKey]?.startsWith("blob:")) URL.revokeObjectURL(prev[slotKey]);
+      return { ...prev, [slotKey]: previewUrl };
+    });
+  };
+
+  const handleRemovePhoto = (slotKey) => {
+    setPhotoFiles((prev) => ({ ...prev, [slotKey]: null }));
+    setPhotoPreviews((prev) => {
+      if (prev[slotKey]?.startsWith("blob:")) URL.revokeObjectURL(prev[slotKey]);
+      return { ...prev, [slotKey]: "" };
+    });
+  };
+
+  const resolveImages = async () => {
+    const entries = await Promise.all(
+      PHOTO_SLOTS.map(async ({ key }) => {
+        if (photoFiles[key]) {
+          const url = await uploadProductPhoto(photoFiles[key]);
+          return [key, url];
+        }
+        return [key, photoPreviews[key] || ""];
+      }),
+    );
+    return Object.fromEntries(entries);
   };
 
   const { kind, item } = modal ?? {};
@@ -159,17 +221,15 @@ export default function Stock({ store, onMenuClick }) {
           title="Tambah Barang Baru"
           onClose={close}
           onSubmit={async (d) => {
-            let imageUrl = "";
-            if (photoFile) {
-              imageUrl = await uploadProductPhoto(photoFile);
-            }
+            const images = await resolveImages();
             return createProduct({
               name: d.name,
               category: d.type,
               spec: d.desc,
               price: Number(d.price),
               stock: 0,
-              image_url: imageUrl,
+              image_url: images.front || images.side || images.back || "",
+              images,
             });
           }}
         >
@@ -182,14 +242,12 @@ export default function Stock({ store, onMenuClick }) {
               <label>Deskripsi Barang<input name="desc" required disabled={saving} placeholder="Contoh: Baru, 8/256 GB" className="field-input field-input--solid" /></label>
               <label>Harga Jual Barang<input name="price" type="number" min="1" required disabled={saving} placeholder="Contoh: 15000000" className="field-input field-input--solid" /></label>
               <div>
-                <p className="modal-form__note" style={{ marginBottom: "0.4rem" }}>Foto Produk (Opsional)</p>
-                <PhotoPicker
-                  preview={photoPreview}
+                <p className="modal-form__note" style={{ marginBottom: "0.4rem" }}>Foto Produk (Depan, Samping, Belakang)</p>
+                <PhotoSlotGrid
+                  previews={photoPreviews}
                   disabled={saving}
-                  onPick={(file, previewUrl) => {
-                    setPhotoFile(file);
-                    setPhotoPreview(previewUrl);
-                  }}
+                  onPick={handlePickPhoto}
+                  onRemove={handleRemovePhoto}
                 />
               </div>
               <button className="btn-cyan" disabled={saving}>{saving ? "Menyimpan..." : "Simpan"}</button>
@@ -218,11 +276,13 @@ export default function Stock({ store, onMenuClick }) {
           note={item.name}
           onClose={close}
           onSubmit={async (d) => {
-            const patch = { spec: d.desc, price: Number(d.price) };
-            if (photoFile) {
-              patch.image_url = await uploadProductPhoto(photoFile);
-            }
-            return updateProduct(item.id, patch);
+            const images = await resolveImages();
+            return updateProduct(item.id, {
+              spec: d.desc,
+              price: Number(d.price),
+              image_url: images.front || images.side || images.back || "",
+              images,
+            });
           }}
         >
           {(saving) => (
@@ -230,14 +290,12 @@ export default function Stock({ store, onMenuClick }) {
               <label>Deskripsi<input name="desc" required disabled={saving} defaultValue={item.spec} className="field-input field-input--solid" /></label>
               <label>Harga Jual<input name="price" type="number" min="1" required disabled={saving} defaultValue={item.price} className="field-input field-input--solid" /></label>
               <div>
-                <p className="modal-form__note" style={{ marginBottom: "0.4rem" }}>Foto Produk</p>
-                <PhotoPicker
-                  preview={photoPreview}
+                <p className="modal-form__note" style={{ marginBottom: "0.4rem" }}>Foto Produk (Depan, Samping, Belakang)</p>
+                <PhotoSlotGrid
+                  previews={photoPreviews}
                   disabled={saving}
-                  onPick={(file, previewUrl) => {
-                    setPhotoFile(file);
-                    setPhotoPreview(previewUrl);
-                  }}
+                  onPick={handlePickPhoto}
+                  onRemove={handleRemovePhoto}
                 />
               </div>
               <button className="btn-cyan" disabled={saving}>{saving ? "Menyimpan..." : "Simpan"}</button>

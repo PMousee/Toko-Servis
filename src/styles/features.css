@@ -899,6 +899,52 @@
   border: 1px solid rgb(255 255 255 / 0.25);
 }
 
+.stock-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.625rem;
+}
+
+.stock-photo-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.modal-form .stock-photo-slot__box {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+}
+
+.stock-photo-slot__remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 9999px;
+  background-color: rgb(0 0 0 / 0.72);
+  color: var(--color-white);
+  border: 1px solid rgb(255 255 255 / 0.35);
+}
+
+.stock-photo-slot__remove svg {
+  width: 12px;
+  height: 12px;
+}
+
+.stock-photo-slot__label {
+  font-family: var(--font-montserrat);
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: rgb(255 255 255 / 0.85);
+}
+
 .stock-item__name {
   font-family: var(--font-jakarta);
   font-size: 1.25rem;

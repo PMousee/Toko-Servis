@@ -156,14 +156,21 @@ export default function ProdukDetail({ store, user, product, onBack }) {
         ["Spesifikasi", product.spec],
       ];
 
+  const Icon = product.category === "Laptop" ? Laptop : Smartphone;
+  const thumbs = [
+    { key: "front", label: "Tampak Depan", url: product.images?.front || "" },
+    { key: "side", label: "Tampak Samping", url: product.images?.side || "" },
+    { key: "back", label: "Tampak Belakang", url: product.images?.back || "" },
+  ];
+
   const [variant, setVariant] = useState(variants[0]);
   const [qty, setQty] = useState(1);
-  const [activeThumb, setActiveThumb] = useState(0);
+  const [activeThumb, setActiveThumb] = useState(() => {
+    const first = thumbs.findIndex((t) => Boolean(t.url));
+    return first >= 0 ? first : 0;
+  });
   const [buyOpen, setBuyOpen] = useState(false);
   const [notice, setNotice] = useState("");
-
-  const Icon = product.category === "Laptop" ? Laptop : Smartphone;
-  const thumbs = ["Tampak Depan", "Tampak Belakang", "Detail Layar"];
 
   const askStock = () => {
     const text = `Halo Admin NexService, apakah stok ${product.name} (${variant}) sebanyak ${qty} unit masih tersedia?`;
@@ -172,6 +179,8 @@ export default function ProdukDetail({ store, user, product, onBack }) {
     }
     setNotice(`Pesan tanya stok siap dikirim: "${text}"`);
   };
+
+  const currentThumb = thumbs[activeThumb] || thumbs[0];
 
   return (
     <main className="produk-main">
@@ -182,26 +191,28 @@ export default function ProdukDetail({ store, user, product, onBack }) {
       <section className="pdetail-card">
         <div className="pdetail-gallery">
           <div className="pdetail-main-img">
-            {product.image_url ? (
-              <img src={product.image_url} alt={product.name} className="pdetail-main-img__photo" />
+            {currentThumb.url ? (
+              <img
+                src={currentThumb.url}
+                alt={`${product.name} - ${currentThumb.label}`}
+                className="pdetail-main-img__photo"
+              />
             ) : (
-              <>
-                <Icon className="pdetail-main-img__icon" strokeWidth={1.2} />
-                <span className="pdetail-main-img__label">{thumbs[activeThumb]}</span>
-              </>
+              <Icon className="pdetail-main-img__icon" strokeWidth={1.2} />
             )}
+            <span className="pdetail-main-img__label">{currentThumb.label}</span>
           </div>
           <div className="pdetail-thumbs">
-            {thumbs.map((label, i) => (
+            {thumbs.map((thumb, i) => (
               <button
-                key={label}
+                key={thumb.key}
                 type="button"
                 onClick={() => setActiveThumb(i)}
                 className={`pdetail-thumb ${activeThumb === i ? "pdetail-thumb--active" : ""}`}
-                aria-label={label}
+                aria-label={thumb.label}
               >
-                {product.image_url ? (
-                  <img src={product.image_url} alt={label} className="pdetail-thumb__photo" />
+                {thumb.url ? (
+                  <img src={thumb.url} alt={thumb.label} className="pdetail-thumb__photo" />
                 ) : (
                   <Icon className="pdetail-thumb__icon" strokeWidth={1.4} />
                 )}

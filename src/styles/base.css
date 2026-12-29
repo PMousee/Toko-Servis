@@ -304,6 +304,7 @@ dialog::backdrop {
 .modal-dialog {
   margin: auto;
   max-height: 90vh;
+  overflow-y: auto;
   width: min(560px, calc(100% - 32px));
   border-radius: 24px;
   background-color: var(--color-brand);

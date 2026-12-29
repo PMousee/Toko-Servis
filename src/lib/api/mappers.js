@@ -135,6 +135,14 @@ export function mapSaleRowsForAdmin(sales) {
 export function mapProductForFrontend(p) {
   const stock = Number(p.stock ?? 0);
   const threshold = Number(p.low_stock_threshold ?? 5);
+  const rawImages = p.images && typeof p.images === "object" ? p.images : {};
+  const hasStructuredImages = "front" in rawImages || "side" in rawImages || "back" in rawImages;
+  const images = {
+    front: hasStructuredImages ? (rawImages.front || "") : (p.image_url || ""),
+    side: rawImages.side || "",
+    back: rawImages.back || "",
+  };
+  const primaryImage = images.front || images.side || images.back || p.image_url || "";
   return {
     id: p.id,
     slug: p.slug,
@@ -163,6 +171,7 @@ export function mapProductForFrontend(p) {
     rating: String(p.rating ?? "4.8"),
     sold: Number(p.sold_count ?? 0),
     show_in_storefront: Boolean(p.show_in_storefront),
-    image_url: p.image_url || "",
+    image_url: primaryImage,
+    images,
   };
 }

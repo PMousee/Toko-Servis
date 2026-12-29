@@ -31,6 +31,12 @@ export const serviceStatusEnum = z.enum([
   "dibatalkan",
 ]);
 
+const productImagesSchema = z.object({
+  front: z.string().trim().max(1000).optional().default(""),
+  side: z.string().trim().max(1000).optional().default(""),
+  back: z.string().trim().max(1000).optional().default(""),
+});
+
 export const createProductSchema = z.object({
   name: z.string().trim().min(2, "Nama produk minimal 2 karakter.").max(160),
   category: productCategoryEnum,
@@ -44,6 +50,7 @@ export const createProductSchema = z.object({
   warranty_months: z.coerce.number().int().min(0).max(60).optional(),
   show_in_storefront: z.boolean().optional(),
   image_url: z.string().trim().max(1000).optional().default(""),
+  images: productImagesSchema.optional(),
 });
 
 export const updateProductSchema = z.object({
@@ -57,6 +64,7 @@ export const updateProductSchema = z.object({
   warranty_label: z.string().trim().max(100).optional(),
   show_in_storefront: z.boolean().optional(),
   image_url: z.string().trim().max(1000).optional(),
+  images: productImagesSchema.optional(),
 });
 
 export const restockSchema = z.object({

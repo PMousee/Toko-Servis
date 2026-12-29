@@ -45,6 +45,14 @@ export async function PATCH(request, { params }) {
   if (patch.price !== undefined && patch.cost_price === undefined) {
     patch.cost_price = Math.round(patch.price * 0.75);
   }
+  if (patch.images !== undefined) {
+    patch.images = {
+      front: patch.images.front || "",
+      side: patch.images.side || "",
+      back: patch.images.back || "",
+    };
+    patch.image_url = patch.images.front || patch.images.side || patch.images.back || "";
+  }
 
   const { data, error } = await auth.supabase
     .from("products")

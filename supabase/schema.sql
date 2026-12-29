@@ -102,6 +102,7 @@ create table if not exists public.products (
   sold_count integer not null default 0 check (sold_count >= 0),
   show_in_storefront boolean not null default true,
   image_url text not null default '',
+  images jsonb not null default '{"front":"","side":"","back":""}'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

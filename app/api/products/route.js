@@ -55,6 +55,12 @@ export async function POST(request) {
   const warrantyLabel =
     v.warranty_label || (condition === "Baru" ? `Garansi Resmi ${warrantyMonths} Bulan` : `Garansi Toko ${warrantyMonths} Bulan`);
   const showInStorefront = v.show_in_storefront ?? ["HP", "Laptop"].includes(v.category);
+  const images = {
+    front: v.images?.front ?? v.image_url ?? "",
+    side: v.images?.side ?? "",
+    back: v.images?.back ?? "",
+  };
+  const primaryImageUrl = images.front || images.side || images.back || v.image_url || "";
 
   const { data, error } = await auth.supabase
     .from("products")
@@ -71,7 +77,8 @@ export async function POST(request) {
       warranty_label: warrantyLabel,
       warranty_months: warrantyMonths,
       show_in_storefront: showInStorefront,
-      image_url: v.image_url || "",
+      image_url: primaryImageUrl,
+      images,
     })
     .select("*")
     .single();
