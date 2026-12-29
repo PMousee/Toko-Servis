@@ -112,13 +112,6 @@ export default function Login({ onLogin, onRegister }) {
           >
             {register ? "Sudah punya akun? Masuk" : "Belum punya akun? Daftar"}
           </button>
-          {!register && (
-            <div className="login-form__demo">
-              <b>Akun admin demo</b><br />
-              Email: admin@nexservice.id<br />
-              Kata sandi: admin123
-            </div>
-          )}
         </form>
       </div>
     </main>
