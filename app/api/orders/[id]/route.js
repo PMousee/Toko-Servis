@@ -34,8 +34,8 @@ export async function PATCH(request, { params }) {
 
   const message =
     decision === "approve"
-      ? `Pesanan ${data.invoice_code} disetujui dan dikonfirmasi (${data.payment_method}).`
-      : `Pesanan ${data.invoice_code} dibatalkan dan stok produk dikembalikan.`;
+      ? `Pesanan ${data.invoice_code} disetujui (${data.payment_method}) dan stok otomatis diperbarui.`
+      : `Pesanan ${data.invoice_code} ditolak/dibatalkan.`;
 
   return ok({ order: data, message });
 }

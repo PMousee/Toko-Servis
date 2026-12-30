@@ -424,13 +424,19 @@
   display: flex;
   align-items: flex-end;
   justify-content: space-around;
+  gap: 0.75rem;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
 }
 
 .laporan-bar-item {
   display: flex;
+  flex-shrink: 0;
+  min-width: 58px;
   flex-direction: column;
   align-items: center;
   gap: 0.25rem;
+  text-align: center;
   font-size: 0.875rem;
 }
 
@@ -1234,16 +1240,30 @@
 
 /* Features responsive polish (HP & Tablet) */
 @media (max-width: 639px) {
+  .kasir-chip-divider {
+    display: none;
+  }
+
+  .service-header-actions {
+    width: 100%;
+    flex-direction: column;
+  }
+
   .kasir-product {
     min-height: 125px;
   }
 
   .kasir-product__name {
     font-size: 1rem;
+    overflow-wrap: anywhere;
   }
 
   .kasir-product__price {
     font-size: 1.05rem;
+  }
+
+  .kasir-order-card {
+    padding: 12px;
   }
 
   .laporan-card__title {
@@ -1271,10 +1291,30 @@
     grid-template-columns: 1fr;
   }
 
+  .kasir-order-card__actions {
+    grid-template-columns: 1fr;
+  }
+
+  .return-list__row,
+  .claim-item__top {
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
   .stock-item {
     flex-direction: column;
     align-items: flex-start;
     gap: 0.75rem;
+  }
+
+  .stock-item__main {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .stock-item__name {
+    font-size: 1.05rem;
+    overflow-wrap: anywhere;
   }
 
   .stock-item__qty {

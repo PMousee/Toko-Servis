@@ -1121,7 +1121,7 @@ create or replace function public.create_online_order(
   p_variant text,
   p_customer_name text,
   p_customer_phone text,
-  p_delivery_method text default 'Ambil di Toko',
+  p_delivery_method text default 'Kurir / Kirim',
   p_shipping_address text default ''
 )
 returns jsonb
@@ -1133,9 +1133,8 @@ declare
   v_uid uuid := (select auth.uid());
   v_product public.products%rowtype;
   v_total bigint;
-  v_new_stock integer;
   v_sale public.sales%rowtype;
-  v_delivery text := coalesce(nullif(trim(p_delivery_method), ''), 'Ambil di Toko');
+  v_delivery text := 'Kurir / Kirim';
   v_address text := trim(coalesce(p_shipping_address, ''));
 begin
   if v_uid is null then raise exception 'Silakan login terlebih dahulu.'; end if;
@@ -1143,24 +1142,20 @@ begin
   if trim(coalesce(p_customer_name, '')) = '' or trim(coalesce(p_customer_phone, '')) = '' then
     raise exception 'Nama lengkap dan nomor WhatsApp wajib diisi.';
   end if;
-  if v_delivery = 'Kurir / Kirim' and length(v_address) < 5 then
-    raise exception 'Alamat pengiriman wajib diisi untuk pengiriman via kurir.';
+  if length(v_address) < 5 then
+    raise exception 'Alamat pengiriman wajib diisi lengkap untuk pengiriman via kurir.';
   end if;
 
-  select * into v_product from public.products where id = p_product_id for update;
+  select * into v_product from public.products where id = p_product_id;
   if not found then raise exception 'Produk tidak ditemukan.'; end if;
   if v_product.stock < p_qty then raise exception 'Stok % tidak mencukupi (tersisa % unit).', v_product.name, v_product.stock; end if;
 
   v_total := v_product.price * p_qty;
-  v_new_stock := v_product.stock - p_qty;
 
-  update public.products set stock = v_new_stock, sold_count = sold_count + p_qty, updated_at = now() where id = v_product.id;
+  update public.profiles set address = v_address, updated_at = now()
+  where id = v_uid and coalesce(address, '') = '';
 
-  if v_address <> '' then
-    update public.profiles set address = v_address, updated_at = now()
-    where id = v_uid and coalesce(address, '') = '';
-  end if;
-
+  -- Stock is NOT deducted until Kasir/Admin confirms the order
   insert into public.sales (
     customer_id, customer_name, customer_phone, channel, delivery_method, shipping_address, payment_method, payment_status,
     total_amount, amount_received, change_amount, warranty_until, created_by
@@ -1180,9 +1175,6 @@ begin
     case when v_product.cost_price > 0 then v_product.cost_price else round(v_product.price * 0.75)::bigint end,
     v_total
   );
-
-  insert into public.stock_movements (product_id, movement_type, quantity_delta, stock_after, note, created_by)
-  values (v_product.id, 'sale', -p_qty, v_new_stock, 'Pesanan online ' || v_sale.invoice_code, v_uid);
 
   return jsonb_build_object(
     'id', v_sale.id, 'invoice_code', v_sale.invoice_code, 'product_name', v_product.name,
@@ -1406,6 +1398,31 @@ begin
   end if;
 
   if p_decision = 'approve' then
+    for v_item in
+      select product_id, product_name, qty from public.sale_items
+      where sale_id = v_sale.id and product_id is not null order by product_id
+    loop
+      select * into v_product from public.products where id = v_item.product_id for update;
+      if not found then raise exception 'Produk % sudah tidak tersedia.', v_item.product_name; end if;
+      if v_product.stock < v_item.qty then
+        raise exception 'Stok % tidak mencukupi (tersisa % unit).', v_product.name, v_product.stock;
+      end if;
+    end loop;
+
+    for v_item in
+      select product_id, qty from public.sale_items
+      where sale_id = v_sale.id and product_id is not null order by product_id
+    loop
+      select * into v_product from public.products where id = v_item.product_id;
+      v_new_stock := v_product.stock - v_item.qty;
+      update public.products
+      set stock = v_new_stock, sold_count = sold_count + v_item.qty, updated_at = now()
+      where id = v_product.id;
+
+      insert into public.stock_movements (product_id, movement_type, quantity_delta, stock_after, note, created_by)
+      values (v_product.id, 'sale', -v_item.qty, v_new_stock, 'Konfirmasi pesanan online ' || v_sale.invoice_code, v_uid);
+    end loop;
+
     v_method := coalesce(p_payment_method, v_sale.payment_method, 'Transfer'::public.payment_method);
     update public.sales
     set payment_status = 'paid', payment_method = v_method, amount_received = total_amount, change_amount = 0, updated_at = now()
@@ -1417,22 +1434,6 @@ begin
     );
   else
     update public.sales set payment_status = 'cancelled', updated_at = now() where id = v_sale.id;
-
-    for v_item in
-      select product_id, qty from public.sale_items
-      where sale_id = v_sale.id and product_id is not null order by product_id
-    loop
-      select * into v_product from public.products where id = v_item.product_id for update;
-      if found then
-        v_new_stock := v_product.stock + v_item.qty;
-        update public.products
-        set stock = v_new_stock, sold_count = greatest(0, sold_count - v_item.qty), updated_at = now()
-        where id = v_product.id;
-
-        insert into public.stock_movements (product_id, movement_type, quantity_delta, stock_after, note, created_by)
-        values (v_product.id, 'in', v_item.qty, v_new_stock, 'Pembatalan pesanan online ' || v_sale.invoice_code, v_uid);
-      end if;
-    end loop;
 
     return jsonb_build_object(
       'id', v_sale.id, 'invoice_code', v_sale.invoice_code, 'payment_status', 'cancelled',
