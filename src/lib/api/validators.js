@@ -19,7 +19,7 @@ export const registerSchema = z.object({
 
 export const productCategoryEnum = z.enum(["HP", "Laptop", "Aksesoris", "Sparepart"]);
 export const productConditionEnum = z.enum(["Baru", "Second"]);
-export const paymentMethodEnum = z.enum(["Tunai", "QRIS", "Transfer", "Cicilan"]);
+export const paymentMethodEnum = z.enum(["Tunai", "QRIS", "Transfer", "Cicilan", "E-Wallet", "Kartu Kredit"]);
 export const deviceTypeEnum = z.enum(["HP", "Laptop", "Lainnya"]);
 export const serviceStatusEnum = z.enum([
   "diterima",
@@ -146,4 +146,36 @@ export const createOnlineOrderSchema = z.object({
   customer_name: z.string().trim().min(2, "Nama lengkap wajib diisi.").max(120),
   customer_phone: z.string().trim().min(8, "Nomor WhatsApp minimal 8 digit.").max(30),
   delivery_method: z.string().trim().min(2).max(100).optional().default("Ambil di Toko"),
+});
+
+export const createReturnSchema = z.object({
+  sale_item_id: z.coerce.number().int().positive("Item transaksi tidak valid."),
+  qty: z.coerce.number().int().positive("Jumlah retur minimal 1 unit."),
+  reason: z.string().trim().min(3, "Alasan pengembalian minimal 3 karakter.").max(500),
+  restock_item: z.boolean().optional().default(true),
+});
+
+export const warrantyClaimStatusEnum = z.enum(["diajukan", "diproses", "disetujui", "selesai", "ditolak"]);
+
+export const createWarrantyClaimSchema = z.object({
+  source_type: z.enum(["Produk", "Servis"]),
+  reference_code: z.string().trim().min(3, "Kode invoice / tiket wajib diisi.").max(60),
+  item_name: z.string().trim().min(2, "Nama produk / unit wajib diisi.").max(160),
+  issue: z.string().trim().min(4, "Keluhan klaim garansi minimal 4 karakter.").max(1000),
+  customer_name: z.string().trim().min(2).max(120).optional(),
+  customer_phone: z.string().trim().max(30).optional().default(""),
+});
+
+export const updateWarrantyClaimSchema = z.object({
+  status: warrantyClaimStatusEnum,
+  resolution_note: z.string().trim().max(1000).optional().default(""),
+});
+
+export const saveFinancialReportSchema = z.object({
+  report_type: z.enum(["Laba Rugi", "Arus Kas", "Neraca"]),
+  period_label: z.string().trim().min(2).max(80),
+  total_income: z.coerce.number().int(),
+  total_expense: z.coerce.number().int(),
+  net_amount: z.coerce.number().int(),
+  payload: z.record(z.string(), z.any()).optional().default({}),
 });

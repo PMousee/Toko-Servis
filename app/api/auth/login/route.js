@@ -23,7 +23,7 @@ export async function POST(request) {
 
     const { data: profile } = await supabase
       .from("profiles")
-      .select("id, full_name, email, phone, city, role")
+      .select("id, full_name, email, phone, city, address, role")
       .eq("id", data.user.id)
       .maybeSingle();
 
@@ -33,6 +33,7 @@ export async function POST(request) {
       email: profile?.email || data.user.email || email,
       phone: profile?.phone || data.user.user_metadata?.phone || "",
       city: profile?.city || "Bandung",
+      address: profile?.address || "",
       role: profile?.role || normalizeRole(data.user.app_metadata?.role),
     };
 

@@ -2,6 +2,7 @@ import { useState } from "react";
 import Kasir from "./components/Kasir.jsx";
 import Service from "./components/Service.jsx";
 import Stock from "./components/Stock.jsx";
+import Pelanggan from "./components/Pelanggan.jsx";
 import Laporan from "./components/Laporan.jsx";
 import { today } from "./store.js";
 import { canAccessPage, isAdminRole } from "./lib/roles.js";
@@ -24,6 +25,7 @@ export default function App({ store, user, onLogout }) {
   const canKasir = canAccessPage(role, "Kasir");
   const canService = canAccessPage(role, "Service");
   const canStock = canAccessPage(role, "Stock");
+  const canPelanggan = canAccessPage(role, "Pelanggan");
   const canLaporan = canAccessPage(role, "Laporan");
   const canDeleteStock = isAdminRole(role);
 
@@ -81,6 +83,11 @@ export default function App({ store, user, onLogout }) {
         {canStock && (
           <div hidden={activePage !== "Stock"}>
             <Stock store={store} canDelete={canDeleteStock} onMenuClick={() => setMenuOpen(true)} />
+          </div>
+        )}
+        {canPelanggan && (
+          <div hidden={activePage !== "Pelanggan"}>
+            <Pelanggan onMenuClick={() => setMenuOpen(true)} />
           </div>
         )}
         {canLaporan && (

@@ -13,8 +13,8 @@ export const ROLE_LABELS = {
 };
 
 export const ROLE_ALLOWED_PAGES = {
-  super_admin: ["DashBoard", "Kasir", "Service", "Stock", "Laporan"],
-  admin: ["DashBoard", "Kasir", "Service", "Stock", "Laporan"],
+  super_admin: ["DashBoard", "Kasir", "Service", "Stock", "Pelanggan", "Laporan"],
+  admin: ["DashBoard", "Kasir", "Service", "Stock", "Pelanggan", "Laporan"],
   kasir: ["DashBoard", "Kasir", "Stock"],
   teknisi: ["DashBoard", "Service"],
   pelanggan: [],

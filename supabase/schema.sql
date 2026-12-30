@@ -20,7 +20,7 @@ begin
     create type public.product_condition as enum ('Baru', 'Second');
   end if;
   if not exists (select 1 from pg_type where typname = 'payment_method') then
-    create type public.payment_method as enum ('Tunai', 'QRIS', 'Transfer', 'Cicilan');
+    create type public.payment_method as enum ('Tunai', 'QRIS', 'Transfer', 'Cicilan', 'E-Wallet', 'Kartu Kredit');
   end if;
   if not exists (select 1 from pg_type where typname = 'payment_status') then
     create type public.payment_status as enum ('pending', 'paid', 'cancelled');
@@ -52,6 +52,8 @@ end $$;
 -- ============================================================================
 create sequence if not exists public.service_ticket_code_seq start with 2050 increment by 1;
 create sequence if not exists public.sale_invoice_seq start with 1001 increment by 1;
+create sequence if not exists public.return_code_seq start with 1001 increment by 1;
+create sequence if not exists public.claim_code_seq start with 1001 increment by 1;
 
 -- ============================================================================
 -- 3. TABLES
@@ -63,6 +65,7 @@ create table if not exists public.profiles (
   email text not null unique,
   phone text not null default '',
   city text not null default 'Bandung',
+  address text not null default '',
   role public.user_role not null default 'pelanggan',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -254,6 +257,64 @@ create table if not exists public.sale_items (
 create index if not exists sale_items_sale_id_idx on public.sale_items (sale_id);
 create index if not exists sale_items_product_id_idx on public.sale_items (product_id);
 
+create table if not exists public.sales_returns (
+  id bigint generated always as identity primary key,
+  return_code text not null unique default ('RTR-' || lpad(nextval('public.return_code_seq')::text, 4, '0')),
+  sale_id bigint not null references public.sales(id) on delete cascade,
+  sale_item_id bigint references public.sale_items(id) on delete set null,
+  product_id bigint references public.products(id) on delete set null,
+  product_name text not null,
+  qty integer not null check (qty > 0),
+  refund_amount bigint not null check (refund_amount >= 0),
+  reason text not null default '',
+  restock_item boolean not null default true,
+  processed_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists sales_returns_sale_id_idx on public.sales_returns (sale_id);
+create index if not exists sales_returns_sale_item_id_idx on public.sales_returns (sale_item_id);
+create index if not exists sales_returns_product_id_idx on public.sales_returns (product_id);
+create index if not exists sales_returns_processed_by_idx on public.sales_returns (processed_by);
+create index if not exists sales_returns_created_at_idx on public.sales_returns (created_at desc);
+
+create table if not exists public.warranty_claims (
+  id bigint generated always as identity primary key,
+  claim_code text not null unique default ('CLM-' || lpad(nextval('public.claim_code_seq')::text, 4, '0')),
+  customer_id uuid references public.profiles(id) on delete set null,
+  customer_name text not null,
+  customer_phone text not null default '',
+  source_type text not null check (source_type in ('produk', 'servis')),
+  reference_code text not null,
+  item_name text not null,
+  issue text not null,
+  status text not null default 'diajukan' check (status in ('diajukan', 'diproses', 'disetujui', 'selesai', 'ditolak')),
+  resolution_note text not null default '',
+  handled_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists warranty_claims_customer_id_idx on public.warranty_claims (customer_id);
+create index if not exists warranty_claims_handled_by_idx on public.warranty_claims (handled_by);
+create index if not exists warranty_claims_status_idx on public.warranty_claims (status);
+create index if not exists warranty_claims_created_at_idx on public.warranty_claims (created_at desc);
+
+create table if not exists public.financial_reports (
+  id bigint generated always as identity primary key,
+  report_type text not null check (report_type in ('laba_rugi', 'arus_kas', 'neraca')),
+  period_label text not null,
+  total_income bigint not null default 0,
+  total_expense bigint not null default 0,
+  net_amount bigint not null default 0,
+  payload jsonb not null default '{}'::jsonb,
+  created_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists financial_reports_created_by_idx on public.financial_reports (created_by);
+create index if not exists financial_reports_created_at_idx on public.financial_reports (created_at desc);
+
 -- ============================================================================
 -- 4. INTERNAL HELPER FUNCTIONS & TRIGGERS (private schema)
 -- ============================================================================
@@ -437,6 +498,10 @@ drop trigger if exists trg_sales_updated_at on public.sales;
 create trigger trg_sales_updated_at before update on public.sales
   for each row execute function private.set_updated_at();
 
+drop trigger if exists trg_warranty_claims_updated_at on public.warranty_claims;
+create trigger trg_warranty_claims_updated_at before update on public.warranty_claims
+  for each row execute function private.set_updated_at();
+
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
@@ -457,6 +522,9 @@ alter table public.service_status_logs enable row level security;
 alter table public.service_payments enable row level security;
 alter table public.sales enable row level security;
 alter table public.sale_items enable row level security;
+alter table public.sales_returns enable row level security;
+alter table public.warranty_claims enable row level security;
+alter table public.financial_reports enable row level security;
 
 drop policy if exists "profiles_select_own_or_staff" on public.profiles;
 create policy "profiles_select_own_or_staff" on public.profiles
@@ -633,6 +701,50 @@ create policy "sale_items_update_staff" on public.sale_items
 
 drop policy if exists "sale_items_delete_admin" on public.sale_items;
 create policy "sale_items_delete_admin" on public.sale_items
+  for delete to authenticated using ((select private.is_admin()));
+
+drop policy if exists "sales_returns_select_staff" on public.sales_returns;
+create policy "sales_returns_select_staff" on public.sales_returns
+  for select to authenticated using ((select private.is_staff()));
+
+drop policy if exists "sales_returns_insert_kasir" on public.sales_returns;
+create policy "sales_returns_insert_kasir" on public.sales_returns
+  for insert to authenticated with check ((select private.can_operate_kasir()));
+
+drop policy if exists "sales_returns_delete_admin" on public.sales_returns;
+create policy "sales_returns_delete_admin" on public.sales_returns
+  for delete to authenticated using ((select private.is_admin()));
+
+drop policy if exists "warranty_claims_select_owner_or_staff" on public.warranty_claims;
+create policy "warranty_claims_select_owner_or_staff" on public.warranty_claims
+  for select to authenticated
+  using (customer_id = (select auth.uid()) or (select private.is_staff()));
+
+drop policy if exists "warranty_claims_insert_owner_or_staff" on public.warranty_claims;
+create policy "warranty_claims_insert_owner_or_staff" on public.warranty_claims
+  for insert to authenticated
+  with check (customer_id = (select auth.uid()) or (select private.is_staff()));
+
+drop policy if exists "warranty_claims_update_staff" on public.warranty_claims;
+create policy "warranty_claims_update_staff" on public.warranty_claims
+  for update to authenticated
+  using ((select private.is_staff()))
+  with check ((select private.is_staff()));
+
+drop policy if exists "warranty_claims_delete_admin" on public.warranty_claims;
+create policy "warranty_claims_delete_admin" on public.warranty_claims
+  for delete to authenticated using ((select private.is_admin()));
+
+drop policy if exists "financial_reports_select_admin" on public.financial_reports;
+create policy "financial_reports_select_admin" on public.financial_reports
+  for select to authenticated using ((select private.is_admin()));
+
+drop policy if exists "financial_reports_insert_admin" on public.financial_reports;
+create policy "financial_reports_insert_admin" on public.financial_reports
+  for insert to authenticated with check ((select private.is_admin()));
+
+drop policy if exists "financial_reports_delete_admin" on public.financial_reports;
+create policy "financial_reports_delete_admin" on public.financial_reports
   for delete to authenticated using ((select private.is_admin()));
 
 -- ============================================================================
@@ -1154,6 +1266,95 @@ $$;
 
 revoke execute on function public.restock_product(bigint, integer, text) from public, anon;
 grant execute on function public.restock_product(bigint, integer, text) to authenticated;
+
+create or replace function public.process_sale_return(
+  p_sale_item_id bigint,
+  p_qty integer,
+  p_reason text,
+  p_restock boolean default true
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_item public.sale_items%rowtype;
+  v_sale public.sales%rowtype;
+  v_already_returned integer := 0;
+  v_refund bigint;
+  v_ret public.sales_returns%rowtype;
+  v_product public.products%rowtype;
+  v_new_stock integer;
+begin
+  if v_uid is null or not private.can_operate_kasir() then
+    raise exception 'Akses ditolak: hanya Super Admin, Admin, atau Kasir yang dapat memproses retur barang.';
+  end if;
+  if p_qty is null or p_qty <= 0 then
+    raise exception 'Jumlah barang yang diretur harus minimal 1.';
+  end if;
+  if trim(coalesce(p_reason, '')) = '' then
+    raise exception 'Alasan pengembalian barang wajib diisi.';
+  end if;
+
+  select * into v_item from public.sale_items where id = p_sale_item_id for update;
+  if not found then
+    raise exception 'Item transaksi tidak ditemukan.';
+  end if;
+
+  select * into v_sale from public.sales where id = v_item.sale_id;
+  if not found then
+    raise exception 'Transaksi penjualan tidak ditemukan.';
+  end if;
+
+  select coalesce(sum(qty), 0) into v_already_returned
+  from public.sales_returns
+  where sale_item_id = v_item.id;
+
+  if (v_already_returned + p_qty) > v_item.qty then
+    raise exception 'Jumlah retur melebihi sisa item transaksi (maksimal % unit lagi).', (v_item.qty - v_already_returned);
+  end if;
+
+  v_refund := v_item.unit_price * p_qty;
+
+  insert into public.sales_returns (
+    sale_id, sale_item_id, product_id, product_name, qty, refund_amount, reason, restock_item, processed_by
+  ) values (
+    v_sale.id, v_item.id, v_item.product_id, v_item.product_name, p_qty, v_refund,
+    trim(p_reason), coalesce(p_restock, true), v_uid
+  ) returning * into v_ret;
+
+  if coalesce(p_restock, true) and v_item.product_id is not null then
+    select * into v_product from public.products where id = v_item.product_id for update;
+    if found then
+      v_new_stock := v_product.stock + p_qty;
+      update public.products
+      set stock = v_new_stock,
+          sold_count = greatest(0, sold_count - p_qty),
+          updated_at = now()
+      where id = v_product.id;
+
+      insert into public.stock_movements (product_id, movement_type, quantity_delta, stock_after, note, created_by)
+      values (v_product.id, 'in', p_qty, v_new_stock, 'Retur Barang #' || v_ret.return_code || ' (' || v_sale.invoice_code || ')', v_uid);
+    end if;
+  end if;
+
+  return jsonb_build_object(
+    'id', v_ret.id,
+    'return_code', v_ret.return_code,
+    'invoice_code', v_sale.invoice_code,
+    'product_name', v_ret.product_name,
+    'qty', v_ret.qty,
+    'refund_amount', v_ret.refund_amount,
+    'restock_item', v_ret.restock_item,
+    'created_at', v_ret.created_at
+  );
+end;
+$$;
+
+revoke execute on function public.process_sale_return(bigint, integer, text, boolean) from public, anon;
+grant execute on function public.process_sale_return(bigint, integer, text, boolean) to authenticated;
 
 -- ============================================================================
 -- 7. SUPABASE STORAGE BUCKET & ACCESS POLICIES

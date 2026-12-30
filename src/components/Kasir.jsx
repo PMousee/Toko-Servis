@@ -1,10 +1,151 @@
-import { useState } from "react";
-import { Menu, Minus, Plus, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Menu, Minus, Plus, RotateCcw, X } from "lucide-react";
 import Card from "./Card.jsx";
 import { categories, payMethods } from "../data.js";
 
 const rupiah = (n) => `RP ${Number(n || 0).toLocaleString("id-ID")}`;
 const chip = (active) => `chip-btn ${active ? "chip-btn--active" : ""}`;
+const DATE_FMT = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+function ReturnModal({ sales, returns, onClose, onCreateReturn }) {
+  const ref = useRef(null);
+  const [saleItemId, setSaleItemId] = useState(sales[0]?.saleItemId ? String(sales[0].saleItemId) : "");
+  const [qty, setQty] = useState("1");
+  const [reason, setReason] = useState("");
+  const [restock, setRestock] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  useEffect(() => {
+    if (ref.current && !ref.current.open) ref.current.showModal();
+  }, []);
+
+  const selectedSale = sales.find((s) => String(s.saleItemId) === String(saleItemId)) || null;
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (saving || !selectedSale) return;
+    setError("");
+    setSuccess("");
+    setSaving(true);
+    try {
+      const res = await onCreateReturn({
+        sale_item_id: Number(selectedSale.saleItemId),
+        qty: Number(qty),
+        reason: reason.trim(),
+        restock_item: restock,
+      });
+      setSuccess(res?.message || "Retur barang berhasil dicatat.");
+      setReason("");
+      setQty("1");
+    } catch (err) {
+      setError(err.message || "Gagal memproses retur barang.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <dialog ref={ref} onClose={onClose} aria-label="Retur / Pengembalian Barang" className="modal-dialog modal-dialog--wide">
+      <form onSubmit={submit} className="modal-form">
+        <div className="modal-form__header">
+          <div>
+            <h2 className="modal-form__title">Retur / Pengembalian Barang</h2>
+            <p className="modal-form__note">Stok otomatis kembali &amp; refund tercatat di Laporan</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Tutup" className="modal-form__close" disabled={saving}>
+            <X />
+          </button>
+        </div>
+
+        {sales.length === 0 ? (
+          <p className="modal-form__hint">Belum ada transaksi penjualan produk yang dapat diretur.</p>
+        ) : (
+          <>
+            <label>
+              Pilih Item Transaksi
+              <select
+                value={saleItemId}
+                disabled={saving}
+                onChange={(e) => {
+                  setSaleItemId(e.target.value);
+                  setQty("1");
+                }}
+                className="field-input field-input--solid"
+              >
+                {sales.map((s) => (
+                  <option key={s.saleItemId} value={s.saleItemId}>
+                    {s.trx} · {s.name} ({s.qty} unit · {rupiah(s.price)})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Jumlah Retur (Maks. {selectedSale?.qty || 1} unit)
+              <input
+                type="number"
+                min="1"
+                max={selectedSale?.qty || 1}
+                required
+                disabled={saving}
+                value={qty}
+                onChange={(e) => setQty(e.target.value)}
+                className="field-input field-input--solid"
+              />
+            </label>
+            <label>
+              Alasan Pengembalian
+              <input
+                required
+                disabled={saving}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Contoh: Layar bermasalah / tukar unit / cacat pabrik"
+                className="field-input field-input--solid"
+              />
+            </label>
+            <label className="return-checkbox">
+              <input
+                type="checkbox"
+                checked={restock}
+                disabled={saving}
+                onChange={(e) => setRestock(e.target.checked)}
+              />
+              <span>Kembalikan barang ke stok toko secara otomatis</span>
+            </label>
+            <button type="submit" disabled={saving} className="btn-cyan">
+              {saving ? "Memproses..." : "Simpan Retur Barang"}
+            </button>
+          </>
+        )}
+
+        {error && <p role="alert" className="modal-form__error">{error}</p>}
+        {success && <p role="status" className="service-dialog__status">{success}</p>}
+
+        <div className="modal-divider" />
+        <p className="kasir-cart__section-label">Riwayat Retur Terbaru ({returns.length})</p>
+        {returns.length === 0 ? (
+          <p className="modal-form__hint">Belum ada catatan pengembalian barang.</p>
+        ) : (
+          <ul className="return-list">
+            {returns.slice(0, 8).map((r) => (
+              <li key={r.id} className="return-list__row">
+                <div>
+                  <strong>{r.return_code}</strong> ({r.invoice_code}) · {r.product_name} ×{r.qty}
+                  <p className="modal-form__hint">
+                    {r.reason} · {r.restock_item ? "Stok dikembalikan" : "Tidak masuk stok"} · {DATE_FMT.format(new Date(r.created_at))}
+                  </p>
+                </div>
+                <strong>-{rupiah(r.refund_amount)}</strong>
+              </li>
+            ))}
+          </ul>
+        )}
+      </form>
+    </dialog>
+  );
+}
 
 export default function Kasir({
   store,
@@ -14,7 +155,7 @@ export default function Kasir({
   selectedServiceCodes: controlledServiceCodes,
   setSelectedServiceCodes: setControlledServiceCodes,
 }) {
-  const { products, services = [], checkoutKasir } = store;
+  const { products, services = [], sales = [], returns = [], checkoutKasir, createReturn } = store;
   const find = (id) => products.find((p) => p.id === Number(id));
   const [cart, setCart] = useState({}); // { idProduk: jumlah }
   const [query, setQuery] = useState("");
@@ -24,6 +165,7 @@ export default function Kasir({
   const [received, setReceived] = useState("");
   const [message, setMessage] = useState("");
   const [paying, setPaying] = useState(false);
+  const [returnOpen, setReturnOpen] = useState(false);
 
   const category = controlledCategory ?? localCategory;
   const setCategory = setControlledCategory ?? setLocalCategory;
@@ -114,7 +256,7 @@ export default function Kasir({
         <button type="button" onClick={onMenuClick} aria-label="Buka menu" className="menu-btn">
           <Menu />
         </button>
-        <div>
+        <div className="page-header__title-wrap">
           <h1 className="page-title">KASIR</h1>
           <p className="page-subtitle">
             {isServiceTab
@@ -122,6 +264,9 @@ export default function Kasir({
               : "Ketuk Produk Untuk Menambahkan Ke Keranjang"}
           </p>
         </div>
+        <button type="button" onClick={() => setReturnOpen(true)} className="page-action-btn">
+          <RotateCcw /> Retur Barang
+        </button>
       </header>
 
       <div className="kasir-layout">
@@ -320,6 +465,14 @@ export default function Kasir({
           <p role="status" className="kasir-cart__status">{message}</p>
         </Card>
       </div>
+      {returnOpen && (
+        <ReturnModal
+          sales={sales}
+          returns={returns}
+          onClose={() => setReturnOpen(false)}
+          onCreateReturn={createReturn}
+        />
+      )}
     </div>
   );
 }

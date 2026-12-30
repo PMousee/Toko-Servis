@@ -65,7 +65,7 @@ export const serviceDetails = {
 };
 
 export const categories = ["Semua", "HP", "Laptop", "Aksesoris", "Sparepart"];
-export const payMethods = ["Tunai", "QRIS", "Transfer", "Cicilan"];
+export const payMethods = ["Tunai", "QRIS", "Transfer", "Cicilan", "E-Wallet", "Kartu Kredit"];
 
 // [kategori, nama, keterangan, harga, stok]
 const a55 = ["HP", "Samsung Galaxy A55", "Baru, 8/256", 5000000, 8];

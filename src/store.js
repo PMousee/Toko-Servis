@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { apiRequest } from "./lib/api/client.js";
-import { isStaffRole } from "./lib/roles.js";
+import { isStaffRole, KASIR_ROLES, SERVICE_ROLES } from "./lib/roles.js";
 import { technicians as defaultTechnicians } from "./data.js";
 
 const DAYS = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
@@ -32,6 +32,8 @@ export default function useStore(user) {
   const [income, setIncome] = useState([]);
   const [products, setProducts] = useState([]);
   const [services, setServices] = useState([]);
+  const [returns, setReturns] = useState([]);
+  const [warrantyClaims, setWarrantyClaims] = useState([]);
   const [technicians, setTechnicians] = useState(defaultTechnicians);
   const [queueCount, setQueueCount] = useState(0);
   const [customerSummary, setCustomerSummary] = useState(null);
@@ -42,18 +44,22 @@ export default function useStore(user) {
   const userId = user?.id || null;
   const userRole = user?.role || null;
   const isStaff = isStaffRole(userRole);
+  const canFetchReturns = KASIR_ROLES.includes(userRole);
+  const canFetchClaims = SERVICE_ROLES.includes(userRole);
 
   const fetchStoreData = useCallback(async () => {
     const requests = [
       apiRequest("/api/products"),
       apiRequest("/api/services"),
       isStaff ? apiRequest("/api/sales") : apiRequest("/api/customer/summary"),
+      canFetchReturns ? apiRequest("/api/returns") : Promise.resolve({ returns: [] }),
+      canFetchClaims ? apiRequest("/api/warranty-claims") : Promise.resolve({ claims: [] }),
     ];
     return Promise.all(requests);
-  }, [isStaff]);
+  }, [isStaff, canFetchReturns, canFetchClaims]);
 
   const applyStoreData = useCallback(
-    ([prodRes, srvRes, thirdRes]) => {
+    ([prodRes, srvRes, thirdRes, retRes, claimRes]) => {
       setProducts(prodRes.products || []);
       setServices(srvRes.services || []);
       setQueueCount(Number(srvRes.queueCount ?? 0));
@@ -64,9 +70,13 @@ export default function useStore(user) {
       if (isStaff) {
         setSales(normalizeSales(thirdRes.sales));
         setIncome(normalizeIncome(thirdRes.income));
+        setReturns(retRes?.returns || []);
+        setWarrantyClaims(claimRes?.claims || []);
         setCustomerSummary(null);
       } else {
         setCustomerSummary(thirdRes);
+        setReturns([]);
+        setWarrantyClaims(thirdRes?.claims || []);
         setQueueCount(Number(thirdRes.queueCount ?? srvRes.queueCount ?? 0));
       }
     },
@@ -79,6 +89,8 @@ export default function useStore(user) {
       setIncome([]);
       setProducts([]);
       setServices([]);
+      setReturns([]);
+      setWarrantyClaims([]);
       setCustomerSummary(null);
       setQueueCount(0);
       setError("");
@@ -295,6 +307,28 @@ export default function useStore(user) {
     return { sale: saleRes?.sale || null, handovers: handoverResults };
   };
 
+  const createReturn = async (payload) => {
+    const res = await apiRequest("/api/returns", { method: "POST", body: payload });
+    await refresh();
+    return res;
+  };
+
+  const createWarrantyClaim = async (payload) => {
+    const res = await apiRequest("/api/warranty-claims", { method: "POST", body: payload });
+    await refresh();
+    return res;
+  };
+
+  const updateWarrantyClaim = async (id, payload) => {
+    const res = await apiRequest(`/api/warranty-claims/${id}`, { method: "PATCH", body: payload });
+    setWarrantyClaims((prev) => prev.map((c) => (c.id === id ? res.claim : c)));
+    return res;
+  };
+
+  const saveFinancialReport = async (payload) => {
+    return apiRequest("/api/reports", { method: "POST", body: payload });
+  };
+
   // --- Tracking & Customer Approval ---
   const trackService = useCallback(async (query) => {
     const res = await apiRequest(`/api/tracking?q=${encodeURIComponent(query)}`);
@@ -318,6 +352,8 @@ export default function useStore(user) {
     income,
     products,
     services,
+    returns,
+    warrantyClaims,
     technicians,
     queueCount,
     customerSummary,
@@ -333,6 +369,10 @@ export default function useStore(user) {
     deleteProduct,
     addSale,
     checkoutKasir,
+    createReturn,
+    createWarrantyClaim,
+    updateWarrantyClaim,
+    saveFinancialReport,
     createOrder,
     uploadServicePhoto,
     createService,

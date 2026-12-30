@@ -1,15 +1,126 @@
 import { useState } from "react";
-import { BellRing, Eye, EyeOff, Laptop, LogOut, ShieldCheck, Smartphone } from "lucide-react";
+import { BellRing, Eye, EyeOff, Laptop, LogOut, ShieldCheck, Smartphone, X } from "lucide-react";
+import { apiRequest } from "../lib/api/client.js";
 
 const DEMO_OTP = "1234";
+const CLAIM_LABELS = {
+  diajukan: ["Diajukan", "approval"],
+  diproses: ["Diproses", "approval"],
+  disetujui: ["Disetujui", "done"],
+  selesai: ["Selesai", "done"],
+  ditolak: ["Ditolak", "warranty"],
+};
+
+function ClaimModal({ defaultRef = "", defaultType = "Servis", defaultItem = "", onClose, onSubmit }) {
+  const [sourceType, setSourceType] = useState(defaultType);
+  const [referenceCode, setReferenceCode] = useState(defaultRef);
+  const [itemName, setItemName] = useState(defaultItem);
+  const [issue, setIssue] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (saving) return;
+    setError("");
+    setSaving(true);
+    try {
+      await onSubmit({
+        source_type: sourceType,
+        reference_code: referenceCode.trim(),
+        item_name: itemName.trim(),
+        issue: issue.trim(),
+      });
+      onClose();
+    } catch (err) {
+      setError(err.message || "Gagal mengajukan klaim garansi.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="produk-modal-backdrop" onClick={onClose} role="presentation">
+      <div className="produk-modal" role="dialog" aria-modal="true" aria-label="Ajukan Klaim Garansi" onClick={(e) => e.stopPropagation()}>
+        <div className="produk-modal__header">
+          <div>
+            <h2 className="produk-modal__title">Ajukan Klaim Garansi</h2>
+            <p className="produk-modal__subtitle">Sertakan kode invoice pembelian atau kode tiket servis Anda.</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Tutup" className="produk-modal__close" disabled={saving}>
+            <X />
+          </button>
+        </div>
+        <form onSubmit={submit} className="pdetail-order-form">
+          <div className="pdetail-order-label">
+            Jenis Garansi
+            <div className="produk-chips">
+              {["Servis", "Produk"].map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  disabled={saving}
+                  onClick={() => setSourceType(opt)}
+                  className={`produk-chip produk-chip--bordered ${sourceType === opt ? "produk-chip--active" : ""}`}
+                >
+                  Garansi {opt}
+                </button>
+              ))}
+            </div>
+          </div>
+          <label className="pdetail-order-label">
+            Kode Tiket / Invoice
+            <input required disabled={saving} value={referenceCode} onChange={(e) => setReferenceCode(e.target.value)} placeholder="Contoh: SRV-2051 atau INV-1001" className="pdetail-order-input" />
+          </label>
+          <label className="pdetail-order-label">
+            Nama Perangkat / Produk
+            <input required disabled={saving} value={itemName} onChange={(e) => setItemName(e.target.value)} placeholder="Contoh: iPhone 15 128GB" className="pdetail-order-input" />
+          </label>
+          <label className="pdetail-order-label">
+            Keluhan / Kendala
+            <textarea required rows={3} disabled={saving} value={issue} onChange={(e) => setIssue(e.target.value)} placeholder="Jelaskan kerusakan dalam masa garansi" className="pdetail-order-input" />
+          </label>
+          {error && <p role="alert" className="booking-error">{error}</p>}
+          <button type="submit" disabled={saving} className="pdetail-btn pdetail-btn--buy pdetail-btn--full">
+            {saving ? "Mengirim..." : "Kirim Klaim Garansi"}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
 
 function AkunDashboard({ store, user, onLogout, onTrack, onBook }) {
   const [filter, setFilter] = useState("Semua");
+  const [claimModal, setClaimModal] = useState(null);
+  const [editingAddr, setEditingAddr] = useState(false);
+  const [address, setAddress] = useState(store?.customerSummary?.profile?.address || user.address || "");
+  const [city, setCity] = useState(store?.customerSummary?.profile?.city || user.city || "Bandung");
+  const [addrMsg, setAddrMsg] = useState("");
+  const [savingAddr, setSavingAddr] = useState(false);
 
   const summary = store?.customerSummary;
   const stats = summary?.stats || { activeServices: 0, pendingApproval: 0, activeWarranties: 0 };
   const devices = summary?.devices || [];
   const history = summary?.history || [];
+  const claims = summary?.claims || store?.warrantyClaims || [];
+
+  const saveAddress = async (e) => {
+    e.preventDefault();
+    if (savingAddr) return;
+    setSavingAddr(true);
+    setAddrMsg("");
+    try {
+      await apiRequest("/api/auth/me", { method: "PATCH", body: { address: address.trim(), city: city.trim() || "Bandung" } });
+      await store.refresh();
+      setEditingAddr(false);
+      setAddrMsg("Alamat berhasil diperbarui.");
+    } catch (err) {
+      setAddrMsg(err.message || "Gagal menyimpan alamat.");
+    } finally {
+      setSavingAddr(false);
+    }
+  };
 
   const initials = (user.name || "P")
     .split(" ")
@@ -39,10 +150,35 @@ function AkunDashboard({ store, user, onLogout, onTrack, onBook }) {
                   <span className="akundash-member-badge">Member</span>
                 </div>
                 <p className="akundash-profile__meta">
-                  {user.phone || user.email} · {user.city || "Bandung"}
+                  {user.phone || user.email} · {summary?.profile?.address ? `${summary.profile.address}, ` : ""}{summary?.profile?.city || user.city || "Bandung"}
                 </p>
+                <button type="button" onClick={() => setEditingAddr(!editingAddr)} className="akundash-text-btn" style={{ marginTop: "0.25rem" }}>
+                  {editingAddr ? "Batal" : "Ubah Alamat"}
+                </button>
               </div>
             </div>
+            {editingAddr && (
+              <form onSubmit={saveAddress} className="pdetail-order-form" style={{ marginTop: "0.75rem" }}>
+                <input
+                  value={address}
+                  disabled={savingAddr}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder="Alamat lengkap (Jl., RT/RW, Kecamatan)"
+                  className="pdetail-order-input"
+                />
+                <input
+                  value={city}
+                  disabled={savingAddr}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="Kota"
+                  className="pdetail-order-input"
+                />
+                <button type="submit" disabled={savingAddr} className="pdetail-btn pdetail-btn--buy pdetail-btn--full">
+                  {savingAddr ? "Menyimpan..." : "Simpan Alamat"}
+                </button>
+              </form>
+            )}
+            {addrMsg && <p role="status" className="akundash-profile__meta" style={{ marginTop: "0.4rem" }}>{addrMsg}</p>}
             <button type="button" onClick={onLogout} className="akundash-logout">
               <LogOut /> Keluar dari Akun
             </button>
@@ -59,7 +195,13 @@ function AkunDashboard({ store, user, onLogout, onTrack, onBook }) {
             <div className="akundash-card akundash-stat">
               <p className="akundash-stat__label">Garansi Aktif</p>
               <p className="akundash-stat__value akundash-stat__value--green">{stats.activeWarranties} Kartu</p>
-              <p className="akundash-stat__note">Toko &amp; Servis</p>
+              <button
+                type="button"
+                onClick={() => setClaimModal({ defaultRef: "", defaultType: "Servis", defaultItem: "" })}
+                className="akundash-text-btn"
+              >
+                + Ajukan Klaim Garansi
+              </button>
             </div>
           </div>
 
@@ -106,7 +248,7 @@ function AkunDashboard({ store, user, onLogout, onTrack, onBook }) {
           <div className="akundash-history__head">
             <h2 className="akundash-history__title">Riwayat Transaksi</h2>
             <div className="akundash-chips">
-              {["Semua", "Servis", "Pembelian"].map((item) => (
+              {["Semua", "Servis", "Pembelian", "Klaim Garansi"].map((item) => (
                 <button
                   key={item}
                   type="button"
@@ -119,48 +261,83 @@ function AkunDashboard({ store, user, onLogout, onTrack, onBook }) {
             </div>
           </div>
 
-          <ul className="akundash-history-list">
-            {shownHistory.length === 0 ? (
-              <li className="akundash-card akundash-tx">
-                <p className="akundash-tx__meta">
-                  {store?.loading ? "Memuat riwayat transaksi..." : "Belum ada riwayat transaksi."}
-                </p>
-              </li>
-            ) : (
-              shownHistory.map((item) => {
-                const inner = (
-                  <>
-                    <div className="akundash-tx__info">
-                      <p className="akundash-tx__id">{item.id}</p>
-                      <h3 className="akundash-tx__title">{item.title}</h3>
-                      <p className="akundash-tx__meta">{item.meta}</p>
-                    </div>
-                    <span className={`akundash-badge akundash-badge--${item.tone}`}>
-                      {item.badge}
-                    </span>
-                  </>
-                );
+          {filter === "Klaim Garansi" ? (
+            <ul className="akundash-history-list">
+              {claims.length === 0 ? (
+                <li className="akundash-card akundash-tx">
+                  <p className="akundash-tx__meta">Belum ada pengajuan klaim garansi.</p>
+                </li>
+              ) : (
+                claims.map((cl) => {
+                  const [label, tone] = CLAIM_LABELS[cl.status] || [cl.status, "approval"];
+                  return (
+                    <li key={cl.id}>
+                      <div className="akundash-card akundash-tx">
+                        <div className="akundash-tx__info">
+                          <p className="akundash-tx__id">#{cl.claim_code} · Ref {cl.reference_code}</p>
+                          <h3 className="akundash-tx__title">{cl.item_name} ({cl.source_type})</h3>
+                          <p className="akundash-tx__meta">
+                            {cl.issue}{cl.resolution_note ? ` · Catatan: ${cl.resolution_note}` : ""}
+                          </p>
+                        </div>
+                        <span className={`akundash-badge akundash-badge--${tone}`}>{label}</span>
+                      </div>
+                    </li>
+                  );
+                })
+              )}
+            </ul>
+          ) : (
+            <ul className="akundash-history-list">
+              {shownHistory.length === 0 ? (
+                <li className="akundash-card akundash-tx">
+                  <p className="akundash-tx__meta">
+                    {store?.loading ? "Memuat riwayat transaksi..." : "Belum ada riwayat transaksi."}
+                  </p>
+                </li>
+              ) : (
+                shownHistory.map((item) => {
+                  const inner = (
+                    <>
+                      <div className="akundash-tx__info">
+                        <p className="akundash-tx__id">{item.id}</p>
+                        <h3 className="akundash-tx__title">{item.title}</h3>
+                        <p className="akundash-tx__meta">{item.meta}</p>
+                      </div>
+                      <span className={`akundash-badge akundash-badge--${item.tone}`}>
+                        {item.badge}
+                      </span>
+                    </>
+                  );
 
-                return (
-                  <li key={item.id}>
-                    {item.type === "Servis" ? (
-                      <button
-                        type="button"
-                        onClick={() => onTrack(item.code)}
-                        className="akundash-card akundash-tx akundash-tx--clickable"
-                      >
-                        {inner}
-                      </button>
-                    ) : (
-                      <div className="akundash-card akundash-tx">{inner}</div>
-                    )}
-                  </li>
-                );
-              })
-            )}
-          </ul>
+                  return (
+                    <li key={item.id}>
+                      {item.type === "Servis" ? (
+                        <button
+                          type="button"
+                          onClick={() => onTrack(item.code)}
+                          className="akundash-card akundash-tx akundash-tx--clickable"
+                        >
+                          {inner}
+                        </button>
+                      ) : (
+                        <div className="akundash-card akundash-tx">{inner}</div>
+                      )}
+                    </li>
+                  );
+                })
+              )}
+            </ul>
+          )}
         </section>
       </div>
+      {claimModal && (
+        <ClaimModal
+          {...claimModal}
+          onClose={() => setClaimModal(null)}
+          onSubmit={(payload) => store.createWarrantyClaim(payload)}
+        />
+      )}
     </main>
   );
 }

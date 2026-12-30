@@ -6,6 +6,7 @@ const updateProfileSchema = z.object({
   name: z.string().trim().min(2, "Nama minimal 2 karakter.").max(100).optional(),
   phone: z.string().trim().max(30).optional(),
   city: z.string().trim().max(80).optional(),
+  address: z.string().trim().max(300).optional(),
 });
 
 export async function GET() {
@@ -21,6 +22,7 @@ export async function GET() {
         email: profile.email,
         phone: profile.phone || "",
         city: profile.city || "Bandung",
+        address: profile.address || "",
         role: profile.role,
       },
     });
@@ -44,12 +46,13 @@ export async function PATCH(request) {
   if (parsed.data.name !== undefined) patch.full_name = parsed.data.name;
   if (parsed.data.phone !== undefined) patch.phone = parsed.data.phone;
   if (parsed.data.city !== undefined) patch.city = parsed.data.city;
+  if (parsed.data.address !== undefined) patch.address = parsed.data.address;
 
   const { data, error } = await auth.supabase
     .from("profiles")
     .update(patch)
     .eq("id", auth.user.id)
-    .select("id, full_name, email, phone, city, role")
+    .select("id, full_name, email, phone, city, address, role")
     .single();
 
   if (error) return fail(translateDbError(error, "Gagal memperbarui profil."), 400);
@@ -61,6 +64,7 @@ export async function PATCH(request) {
       email: data.email,
       phone: data.phone || "",
       city: data.city || "Bandung",
+      address: data.address || "",
       role: data.role,
     },
   });

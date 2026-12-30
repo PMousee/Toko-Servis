@@ -1,4 +1,4 @@
-import { BarChart3, LayoutDashboard, Package, ShoppingCart, Wrench } from "lucide-react";
+import { BarChart3, LayoutDashboard, Package, ShoppingCart, Users, Wrench } from "lucide-react";
 import Logo from "./Logo.jsx";
 import { canAccessPage, ROLE_LABELS } from "../lib/roles.js";
 
@@ -7,6 +7,7 @@ const navItems = [
   { label: "Kasir", icon: ShoppingCart },
   { label: "Service", icon: Wrench },
   { label: "Stock", icon: Package },
+  { label: "Pelanggan", icon: Users },
   { label: "Laporan", icon: BarChart3 },
 ];
 

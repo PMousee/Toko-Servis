@@ -1,7 +1,158 @@
 import { useEffect, useRef, useState } from "react";
-import { Camera, Menu, Wrench, X } from "lucide-react";
+import { Camera, Menu, ShieldCheck, Wrench, X } from "lucide-react";
 import ServiceDetail from "./ServiceDetail.jsx";
 import { complaints, serviceSteps, technicians as fallbackTechs } from "../data.js";
+
+const CLAIM_STATUS_LABELS = {
+  diajukan: "Diajukan",
+  diproses: "Diproses",
+  disetujui: "Disetujui",
+  selesai: "Selesai",
+  ditolak: "Ditolak",
+};
+
+function WarrantyClaimsModal({ claims, onClose, onCreate, onUpdate }) {
+  const ref = useRef(null);
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [sourceType, setSourceType] = useState("Servis");
+  const [referenceCode, setReferenceCode] = useState("");
+  const [itemName, setItemName] = useState("");
+  const [issue, setIssue] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [busyId, setBusyId] = useState(null);
+  const [noteById, setNoteById] = useState({});
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    if (ref.current && !ref.current.open) ref.current.showModal();
+  }, []);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (saving) return;
+    setError("");
+    setNotice("");
+    setSaving(true);
+    try {
+      const res = await onCreate({
+        customer_name: customerName.trim(),
+        customer_phone: customerPhone.trim(),
+        source_type: sourceType,
+        reference_code: referenceCode.trim(),
+        item_name: itemName.trim(),
+        issue: issue.trim(),
+      });
+      setNotice(res?.message || "Klaim garansi berhasil dicatat.");
+      setCustomerName("");
+      setCustomerPhone("");
+      setReferenceCode("");
+      setItemName("");
+      setIssue("");
+    } catch (err) {
+      setError(err.message || "Gagal mencatat klaim garansi.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const changeStatus = async (claim, status) => {
+    setBusyId(claim.id);
+    setError("");
+    setNotice("");
+    try {
+      const note = noteById[claim.id] !== undefined ? noteById[claim.id] : claim.resolution_note || "";
+      const res = await onUpdate(claim.id, { status, resolution_note: note });
+      setNotice(res?.message || "Status klaim garansi diperbarui.");
+    } catch (err) {
+      setError(err.message || "Gagal memperbarui status klaim.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <dialog ref={ref} onClose={onClose} aria-label="Klaim Garansi" className="modal-dialog modal-dialog--wide">
+      <div className="modal-form">
+        <div className="modal-form__header">
+          <div>
+            <h2 className="modal-form__title">Klaim Garansi</h2>
+            <p className="modal-form__note">Kelola klaim garansi produk &amp; servis 30 hari</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Tutup" className="modal-form__close" disabled={saving}>
+            <X />
+          </button>
+        </div>
+
+        <form onSubmit={submit} className="claim-form">
+          <p className="kasir-cart__section-label">Catat Klaim Garansi Baru</p>
+          <div className="claim-form__grid">
+            <label>Nama Pelanggan<input required disabled={saving} value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Nama pelanggan" className="field-input field-input--solid" /></label>
+            <label>No. WhatsApp<input disabled={saving} value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder="0812xxxxxxxx" className="field-input field-input--solid" /></label>
+            <label>Jenis Garansi
+              <select disabled={saving} value={sourceType} onChange={(e) => setSourceType(e.target.value)} className="field-input field-input--solid">
+                <option value="Servis">Garansi Servis</option>
+                <option value="Produk">Garansi Produk</option>
+              </select>
+            </label>
+            <label>Kode Tiket / Invoice<input required disabled={saving} value={referenceCode} onChange={(e) => setReferenceCode(e.target.value)} placeholder="SRV-2051 / INV-1001" className="field-input field-input--solid" /></label>
+          </div>
+          <label>Nama Unit / Produk<input required disabled={saving} value={itemName} onChange={(e) => setItemName(e.target.value)} placeholder="Contoh: iPhone 15 / Asus VivoBook" className="field-input field-input--solid" /></label>
+          <label>Keluhan Klaim<input required disabled={saving} value={issue} onChange={(e) => setIssue(e.target.value)} placeholder="Jelaskan kendala dalam masa garansi" className="field-input field-input--solid" /></label>
+          <button type="submit" disabled={saving} className="btn-cyan">
+            {saving ? "Menyimpan..." : "Simpan Klaim Garansi"}
+          </button>
+        </form>
+
+        {error && <p role="alert" className="modal-form__error">{error}</p>}
+        {notice && <p role="status" className="service-dialog__status">{notice}</p>}
+
+        <div className="modal-divider" />
+        <p className="kasir-cart__section-label">Daftar Klaim Garansi ({claims.length})</p>
+        {claims.length === 0 ? (
+          <p className="modal-form__hint">Belum ada klaim garansi masuk.</p>
+        ) : (
+          <ul className="return-list">
+            {claims.map((cl) => (
+              <li key={cl.id} className="claim-item">
+                <div className="claim-item__top">
+                  <div>
+                    <strong>{cl.claim_code}</strong> · {cl.item_name} ({cl.source_type} #{cl.reference_code})
+                    <p className="modal-form__hint">
+                      Pelanggan: {cl.customer_name}{cl.customer_phone ? ` (${cl.customer_phone})` : ""} · Keluhan: {cl.issue}
+                    </p>
+                  </div>
+                  <span className="service-dialog__step-badge">{CLAIM_STATUS_LABELS[cl.status] || cl.status}</span>
+                </div>
+                <input
+                  value={noteById[cl.id] !== undefined ? noteById[cl.id] : cl.resolution_note || ""}
+                  disabled={busyId === cl.id}
+                  onChange={(e) => setNoteById((prev) => ({ ...prev, [cl.id]: e.target.value }))}
+                  placeholder="Catatan penanganan / solusi garansi"
+                  className="field-input field-input--solid"
+                />
+                <div className="stock-item__actions">
+                  {["diproses", "disetujui", "selesai", "ditolak"].map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      disabled={busyId === cl.id || cl.status === st}
+                      onClick={() => changeStatus(cl, st)}
+                      className={`btn-outline-sm ${st === "ditolak" ? "btn-outline-sm--danger" : ""}`}
+                    >
+                      {CLAIM_STATUS_LABELS[st]}
+                    </button>
+                  ))}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </dialog>
+  );
+}
 
 function inferDeviceType(unitName) {
   return /(laptop|macbook|legion|rog|tuf|ideapad|vivobook|aspire|thinkpad|loq|zenbook|msi|dell|acer|asus|lenovo)/i.test(
@@ -102,11 +253,23 @@ function Intake({ onClose, onSave }) {
 }
 
 export default function Service({ store, intake, setIntake, onMenuClick, onSendToKasir }) {
-  const { services: list, technicians, createService, uploadServicePhoto, setStep } = store;
+  const {
+    services: list,
+    warrantyClaims = [],
+    technicians,
+    createService,
+    uploadServicePhoto,
+    setStep,
+    createWarrantyClaim,
+    updateWarrantyClaim,
+  } = store;
   const techList = technicians?.length ? technicians : fallbackTechs;
   const [query, setQuery] = useState("");
   const [tech, setTech] = useState("Semua");
   const [openCode, setOpenCode] = useState(null);
+  const [claimsOpen, setClaimsOpen] = useState(false);
+
+  const activeClaimsCount = warrantyClaims.filter((c) => !["selesai", "ditolak"].includes(c.status)).length;
 
   const q = query.trim().toLowerCase();
   const shown = list.filter(
@@ -143,9 +306,14 @@ export default function Service({ store, intake, setIntake, onMenuClick, onSendT
           <h1 className="page-title">ANTRIAN SERVICE</h1>
           <p className="page-subtitle">Ketuk Kartu Untuk Memperbarui Status</p>
         </div>
-        <button type="button" onClick={() => setIntake(true)} className="page-action-btn">
-          <Wrench /> Terima Service
-        </button>
+        <div className="service-header-actions">
+          <button type="button" onClick={() => setClaimsOpen(true)} className="page-action-btn">
+            <ShieldCheck /> Klaim Garansi{activeClaimsCount > 0 ? ` (${activeClaimsCount})` : ""}
+          </button>
+          <button type="button" onClick={() => setIntake(true)} className="page-action-btn">
+            <Wrench /> Terima Service
+          </button>
+        </div>
       </header>
       <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari Nama Teknisi / Antrian Service" aria-label="Cari antrian" className="search-input" />
       <div className="chip-row">
@@ -222,6 +390,14 @@ export default function Service({ store, intake, setIntake, onMenuClick, onSendT
         />
       )}
       {intake && <Intake onClose={() => setIntake(false)} onSave={add} />}
+      {claimsOpen && (
+        <WarrantyClaimsModal
+          claims={warrantyClaims}
+          onClose={() => setClaimsOpen(false)}
+          onCreate={createWarrantyClaim}
+          onUpdate={updateWarrantyClaim}
+        />
+      )}
     </div>
   );
 }

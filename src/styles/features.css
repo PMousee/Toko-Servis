@@ -1056,6 +1056,92 @@
   text-align: center;
 }
 
+/* KAK Enhancements: Return, Warranty Claims, Reports Archive, Customers */
+.service-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.modal-divider {
+  border-top: 1px solid rgb(255 255 255 / 0.16);
+  margin: 0.35rem 0;
+}
+
+.modal-form .return-checkbox {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--font-montserrat);
+  font-size: 0.875rem;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.return-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  font-family: var(--font-montserrat);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.return-list__row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-bottom: 1px solid rgb(255 255 255 / 0.15);
+  padding-bottom: 0.5rem;
+}
+
+.return-list__row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.claim-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.claim-form__grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.65rem;
+}
+
+@media (min-width: 640px) {
+  .claim-form__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.claim-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  border-radius: 12px;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  background-color: rgb(255 255 255 / 0.04);
+  padding: 0.75rem;
+}
+
+.claim-item__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.laporan-side {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
 /* Features responsive polish (HP & Tablet) */
 @media (max-width: 639px) {
   .kasir-product {

@@ -14,6 +14,7 @@ export async function GET() {
     { data: tickets, error: ticketsError },
     { data: sales, error: salesError },
     { data: catalogPrices, error: priceError },
+    { data: claims, error: claimsError },
     { data: queueCount },
   ] = await Promise.all([
     auth.supabase
@@ -31,12 +32,18 @@ export async function GET() {
       .select("device_type, issue_key, label, starting_price, sort_order")
       .eq("is_active", true)
       .order("sort_order", { ascending: true }),
+    auth.supabase
+      .from("warranty_claims")
+      .select("id, claim_code, source_type, reference_code, item_name, issue, status, resolution_note, created_at")
+      .eq("customer_id", auth.user.id)
+      .order("created_at", { ascending: false }),
     auth.supabase.rpc("get_public_queue_count"),
   ]);
 
   if (ticketsError) return fail(translateDbError(ticketsError, "Gagal memuat riwayat servis."), 500);
   if (salesError) return fail(translateDbError(salesError, "Gagal memuat riwayat pembelian."), 500);
   if (priceError) return fail(translateDbError(priceError, "Gagal memuat daftar harga servis."), 500);
+  if (claimsError) return fail(translateDbError(claimsError, "Gagal memuat klaim garansi."), 500);
 
   const now = new Date();
   const ticketList = tickets || [];
@@ -79,7 +86,7 @@ export async function GET() {
       const warrantyText = s.warranty_until ? ` · Garansi s/d ${SHORT_DATE_FMT.format(new Date(s.warranty_until))}` : "";
       return {
         id: `#${s.invoice_code}`,
-        code: "",
+        code: s.invoice_code,
         type: "Pembelian",
         title,
         meta: `${DATE_FMT.format(new Date(s.created_at))} · ${rp(s.total_amount)}${warrantyText}`,
@@ -148,6 +155,7 @@ export async function GET() {
       email: auth.profile.email,
       phone: auth.profile.phone || "",
       city: auth.profile.city || "Bandung",
+      address: auth.profile.address || "",
       role: auth.profile.role,
     },
     queueCount: Number(queueCount || 0),
@@ -159,5 +167,6 @@ export async function GET() {
     },
     devices: Array.from(deviceMap.values()),
     history,
+    claims: claims || [],
   });
 }
