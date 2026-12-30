@@ -28,6 +28,29 @@ function BuyModal({ store, user, product, variant, qty, onClose }) {
 
   const total = product.price * qty;
 
+  const waUrl = (() => {
+    const invoiceLabel = order?.invoice_code ? `#${order.invoice_code}` : "-";
+    const lines = [
+      "Halo Customer Service NexService, saya ingin mengonfirmasi pesanan produk berikut:",
+      "",
+      "*Detail Pesanan*",
+      `- No. Invoice: ${invoiceLabel}`,
+      `- Produk: ${product.name}${product.condition ? ` (${product.condition})` : ""}`,
+      `- Varian: ${variant}`,
+      `- Jumlah: ${qty} unit`,
+      `- Harga Satuan: ${rupiah(product.price)}`,
+      `- Total Harga: ${rupiah(total)}`,
+      "",
+      "*Identitas Pembeli*",
+      `- Nama Lengkap: ${name.trim()}`,
+      `- Nomor WhatsApp: ${phone.trim()}`,
+      `- Pengambilan / Pengiriman: ${method}`,
+      "",
+      "Mohon bantuannya untuk konfirmasi pesanan saya di kasir. Terima kasih!",
+    ];
+    return `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(lines.join("\n"))}`;
+  })();
+
   const submit = async (e) => {
     e.preventDefault();
     if (submitting) return;
@@ -84,9 +107,16 @@ function BuyModal({ store, user, product, variant, qty, onClose }) {
             <p className="pdetail-done__meta">
               Atas nama {name} ({phone}) · {method}
             </p>
-            <button type="button" onClick={onClose} className="pdetail-btn pdetail-btn--buy pdetail-btn--full">
-              Selesai
-            </button>
+            <a
+              href={waUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={onClose}
+              className="pdetail-btn pdetail-btn--buy pdetail-btn--full"
+              style={{ textDecoration: "none" }}
+            >
+              <MessageSquareText /> Selesai &amp; Lanjut ke WhatsApp
+            </a>
           </div>
         ) : (
           <form onSubmit={submit} className="pdetail-order-form">
