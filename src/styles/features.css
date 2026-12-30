@@ -1436,3 +1436,41 @@
 .customer-pass-toggle:hover {
   color: var(--color-white);
 }
+
+.service-dialog__photo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+
+.service-dialog__photo-head .service-dialog__photo-label {
+  margin-bottom: 0;
+}
+
+.service-dialog__photo-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  cursor: pointer;
+  border-radius: 9999px;
+  border: 1px solid rgb(72 215 247 / 0.55);
+  background-color: rgb(72 215 247 / 0.14);
+  color: var(--color-cyan-300);
+  padding: 0.25rem 0.7rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  transition: background-color 0.15s ease;
+}
+
+.service-dialog__photo-upload-btn:hover {
+  background-color: rgb(72 215 247 / 0.24);
+}
+
+.service-dialog__photo-tools {
+  margin-top: 0.55rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}

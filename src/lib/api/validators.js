@@ -145,6 +145,8 @@ export const updateServiceSchema = z
     return_delivery_method: returnDeliveryMethodEnum.optional(),
     return_address: z.string().trim().max(500, "Alamat pengiriman terlalu panjang.").optional(),
     preferred_payment_method: serviceApprovalPaymentEnum.optional(),
+    photo_url: z.string().trim().max(1000).optional(),
+    photo_note: z.string().trim().max(500).optional(),
     note: z.string().trim().max(500).optional(),
     items: z
       .array(

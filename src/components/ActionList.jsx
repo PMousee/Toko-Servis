@@ -147,6 +147,7 @@ export default function ActionList({
           technicians={technicians}
           onClose={() => setOpenCode(null)}
           onStep={(step, patch) => setStep(openCode, step, patch)}
+          onUploadPhoto={store.uploadServicePhoto}
           onReject={() => rejectService(openCode)}
           onCreateAccount={
             onCreateAccount

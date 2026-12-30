@@ -440,6 +440,7 @@ export default function Service({ store, intake, setIntake, onMenuClick, onSendT
           technicians={techList}
           onClose={() => setOpenCode(null)}
           onStep={(step, patch) => setStep(openCode, step, patch)}
+          onUploadPhoto={uploadServicePhoto}
           onReject={() => rejectService(openCode)}
           onCreateAccount={
             onCreateAccount

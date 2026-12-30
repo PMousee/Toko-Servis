@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { X, Check } from "lucide-react";
+import { Camera, Check, X } from "lucide-react";
 import { serviceSteps, technicians as fallbackTechs } from "../data.js";
 
 function toWaPhone(raw) {
@@ -26,6 +26,7 @@ export default function ServiceDetail({
   technicians = fallbackTechs,
   onClose,
   onStep,
+  onUploadPhoto,
   onReject,
   onSendToKasir,
   onCreateAccount,
@@ -47,6 +48,10 @@ export default function ServiceDetail({
     item?.detail?.returnAddress || item?.detail?.pickupAddress || "",
   );
   const [paymentMethod, setPaymentMethod] = useState(initialPayment);
+  const [photoFile, setPhotoFile] = useState(null);
+  const [photoPreview, setPhotoPreview] = useState("");
+  const [photoNote, setPhotoNote] = useState(item?.detail?.photoNote || "");
+  const [savingPhoto, setSavingPhoto] = useState(false);
   const [confirmReject, setConfirmReject] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -71,9 +76,44 @@ export default function ServiceDetail({
   const { detail, step } = item;
   const isWalkIn = (item.channel || "walk_in") === "walk_in";
   const hasAccount = Boolean(item.hasCustomerAccount);
+  const shownPhoto = photoPreview || detail.photo || "";
+  const hasPhotoChanges =
+    Boolean(photoFile) || photoNote.trim() !== (detail.photoNote || "").trim();
+
+  const resolvePendingPhotoPatch = async () => {
+    const patch = {};
+    if (photoFile && onUploadPhoto) {
+      const uploadedUrl = await onUploadPhoto(photoFile);
+      patch.photoUrl = uploadedUrl;
+      if (photoPreview.startsWith("blob:")) URL.revokeObjectURL(photoPreview);
+      setPhotoFile(null);
+      setPhotoPreview("");
+    }
+    if (photoNote.trim() !== (detail.photoNote || "").trim()) {
+      patch.photoNote = photoNote.trim();
+    }
+    return patch;
+  };
+
+  const handleSavePhoto = async () => {
+    if (savingPhoto || busy || !hasPhotoChanges) return;
+    setSavingPhoto(true);
+    setMessage("");
+    try {
+      const photoPatch = await resolvePendingPhotoPatch();
+      if (Object.keys(photoPatch).length > 0) {
+        await onStep(null, photoPatch);
+        setMessage("Foto & catatan kondisi unit berhasil disimpan dan langsung terlihat oleh pelanggan.");
+      }
+    } catch (err) {
+      setMessage(err.message || "Gagal mengunggah foto kondisi unit.");
+    } finally {
+      setSavingPhoto(false);
+    }
+  };
 
   const runAction = async (fn, successMsg = "") => {
-    if (busy) return;
+    if (busy || savingPhoto) return;
     setBusy(true);
     setMessage("");
     try {
@@ -100,7 +140,15 @@ export default function ServiceDetail({
   };
 
   const actions = {
-    0: [["Mulai Pengecekan", "primary full", () => runAction(() => onStep(1, { technician: tech }), "Pengecekan dimulai.")]],
+    0: [[
+      "Mulai Pengecekan",
+      "primary full",
+      () =>
+        runAction(async () => {
+          const photoPatch = await resolvePendingPhotoPatch();
+          await onStep(1, { technician: tech, ...photoPatch });
+        }, "Pengecekan dimulai."),
+    ]],
     1: [[
       "Kirim persetujuan ke pelanggan",
       "primary full",
@@ -108,10 +156,10 @@ export default function ServiceDetail({
         if (!work.trim() || Number(cost) <= 0) {
           return setMessage("Isi hasil diagnosis dan biaya dulu.");
         }
-        return runAction(
-          () => onStep(2, { work: work.trim(), cost: Number(cost) }),
-          "Estimasi biaya berhasil dikirim untuk persetujuan pelanggan.",
-        );
+        return runAction(async () => {
+          const photoPatch = await resolvePendingPhotoPatch();
+          await onStep(2, { work: work.trim(), cost: Number(cost), ...photoPatch });
+        }, "Estimasi biaya berhasil dikirim untuk persetujuan pelanggan.");
       },
     ]],
     2: isWalkIn
@@ -254,12 +302,57 @@ export default function ServiceDetail({
             </div>
 
             <div>
-              <p className="service-dialog__photo-label">Foto perangkat</p>
-              <div className="service-dialog__photo">
-                {detail.photo
-                  ? <img src={detail.photo} alt={`Foto ${item.unit}`} />
-                  : <span className="service-dialog__photo-empty">Belum ada foto</span>}
+              <div className="service-dialog__photo-head">
+                <p className="service-dialog__photo-label">Foto kondisi unit</p>
+                {onUploadPhoto && step <= 4 && (
+                  <label className="service-dialog__photo-upload-btn">
+                    <Camera size={14} />
+                    <span>{shownPhoto ? "Ganti Foto" : "Upload Foto"}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={busy || savingPhoto}
+                      className="sr-only"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          if (photoPreview.startsWith("blob:")) URL.revokeObjectURL(photoPreview);
+                          setPhotoFile(file);
+                          setPhotoPreview(URL.createObjectURL(file));
+                          setMessage("");
+                        }
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                )}
               </div>
+              <div className="service-dialog__photo">
+                {shownPhoto
+                  ? <img src={shownPhoto} alt={`Foto ${item.unit}`} />
+                  : <span className="service-dialog__photo-empty">Belum ada foto (opsional)</span>}
+              </div>
+              {onUploadPhoto && step <= 4 && (
+                <div className="service-dialog__photo-tools">
+                  <input
+                    value={photoNote}
+                    disabled={busy || savingPhoto}
+                    onChange={(e) => setPhotoNote(e.target.value)}
+                    placeholder="Catatan kondisi fisik (opsional, mis. layar retak kanan atas)"
+                    className="service-dialog__input"
+                  />
+                  {hasPhotoChanges && (
+                    <button
+                      type="button"
+                      disabled={busy || savingPhoto}
+                      onClick={handleSavePhoto}
+                      className="service-dialog__action-btn service-dialog__action-btn--secondary service-dialog__action-btn--full"
+                    >
+                      {savingPhoto ? "Mengunggah foto..." : "Simpan Foto & Catatan ke Pelanggan"}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </section>
 
@@ -344,6 +437,11 @@ export default function ServiceDetail({
                     className="service-dialog__input"
                   />
                 </label>
+                {!shownPhoto && (
+                  <p className="service-dialog__sub">
+                    Opsional: unggah foto kondisi unit di sebelah kiri agar pelanggan melihat bukti fisik di halaman Lacak Servis.
+                  </p>
+                )}
               </div>
             )}
 

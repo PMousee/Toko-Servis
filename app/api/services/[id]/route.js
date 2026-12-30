@@ -63,6 +63,8 @@ export async function PATCH(request, { params }) {
   if (v.unit_name !== undefined) patch.unit_name = v.unit_name;
   if (v.customer_name !== undefined) patch.customer_name = v.customer_name;
   if (v.customer_phone !== undefined) patch.customer_phone = v.customer_phone;
+  if (v.photo_url !== undefined) patch.photo_url = v.photo_url;
+  if (v.photo_note !== undefined) patch.photo_note = v.photo_note;
   if (v.return_delivery_method !== undefined) {
     patch.return_delivery_method = v.return_delivery_method;
     if (v.return_delivery_method === "Ambil di Tempat") {

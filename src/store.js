@@ -352,7 +352,8 @@ export default function useStore(user) {
   };
 
   const setStep = async (code, step, patch = {}) => {
-    const body = { step };
+    const body = {};
+    if (step !== undefined && step !== null) body.step = step;
     if (patch.technician) body.technician_name = patch.technician;
     if (patch.work) body.diagnosis_work = patch.work;
     if (patch.cost !== undefined) {
@@ -363,6 +364,8 @@ export default function useStore(user) {
     if (patch.returnDeliveryMethod) body.return_delivery_method = patch.returnDeliveryMethod;
     if (patch.returnAddress !== undefined) body.return_address = patch.returnAddress;
     if (patch.paymentMethod) body.preferred_payment_method = patch.paymentMethod;
+    if (patch.photoUrl !== undefined) body.photo_url = patch.photoUrl;
+    if (patch.photoNote !== undefined) body.photo_note = patch.photoNote;
     if (patch.note) body.note = patch.note;
 
     const res = await apiRequest(`/api/services/${encodeURIComponent(code)}`, {
