@@ -92,7 +92,14 @@ export const returnDeliveryMethodEnum = z.enum([
   "Kirim via Ekspedisi",
 ]);
 
-export const serviceApprovalPaymentEnum = z.enum(["Tunai", "Transfer", "QRIS"]);
+export const serviceApprovalPaymentEnum = z.enum(["Tunai", "Transfer", "QRIS", "Cicilan"]);
+
+export const installmentTenorSchema = z
+  .coerce.number()
+  .int()
+  .refine((v) => v === 3 || v === 6 || v === 12, {
+    message: "Tenor cicilan harus 3, 6, atau 12 bulan.",
+  });
 
 export const createServiceSchema = z
   .object({
@@ -179,6 +186,7 @@ export const updateServiceSchema = z
 
 export const handoverServiceSchema = z.object({
   payment_method: paymentMethodEnum.optional().default("Tunai"),
+  installment_tenor: installmentTenorSchema.nullable().optional(),
   note: z.string().trim().max(250).optional().default(""),
 });
 
@@ -189,6 +197,7 @@ export const trackingDecisionSchema = z
     return_delivery_method: returnDeliveryMethodEnum.optional(),
     return_address: z.string().trim().max(500, "Alamat pengiriman terlalu panjang.").optional().default(""),
     payment_method: serviceApprovalPaymentEnum.optional(),
+    installment_tenor: installmentTenorSchema.nullable().optional(),
   })
   .superRefine((data, ctx) => {
     if (data.decision !== "approve") return;
@@ -205,7 +214,14 @@ export const trackingDecisionSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["payment_method"],
-        message: "Pengiriman via ekspedisi hanya mendukung pembayaran Transfer atau QRIS.",
+        message: "Pengiriman via ekspedisi hanya mendukung pembayaran Transfer, QRIS, atau Cicilan.",
+      });
+    }
+    if (data.payment_method === "Cicilan" && !data.installment_tenor) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["installment_tenor"],
+        message: "Pilih tenor cicilan 3, 6, atau 12 bulan.",
       });
     }
   });
@@ -221,29 +237,48 @@ export const createPosSaleSchema = z.object({
     )
     .min(1, "Keranjang belanja tidak boleh kosong."),
   payment_method: paymentMethodEnum,
+  installment_tenor: installmentTenorSchema.nullable().optional(),
   amount_received: z.coerce.number().int().min(0).nullable().optional(),
   customer_name: z.string().trim().max(120).optional().default("Pelanggan Walk-in"),
   customer_phone: z.string().trim().max(30).optional().default(""),
   note: z.string().trim().max(250).optional().default(""),
 });
 
-export const createOnlineOrderSchema = z.object({
-  product_id: z.coerce.number().int().positive("Produk tidak valid."),
-  qty: z.coerce.number().int().positive("Jumlah minimal 1 unit."),
-  variant: z.string().trim().max(80).optional().default("Standar"),
-  customer_name: z.string().trim().min(2, "Nama lengkap wajib diisi.").max(120),
-  customer_phone: z.string().trim().min(8, "Nomor WhatsApp minimal 8 digit.").max(30),
-  delivery_method: z.string().trim().min(2).max(100).optional().default("Kurir / Kirim"),
-  shipping_address: z
-    .string()
-    .trim()
-    .min(5, "Alamat pengiriman wajib diisi lengkap untuk pengiriman via kurir.")
-    .max(500),
-});
+export const createOnlineOrderSchema = z
+  .object({
+    product_id: z.coerce.number().int().positive("Produk tidak valid."),
+    qty: z.coerce.number().int().positive("Jumlah minimal 1 unit."),
+    variant: z.string().trim().max(80).optional().default("Standar"),
+    customer_name: z.string().trim().min(2, "Nama lengkap wajib diisi.").max(120),
+    customer_phone: z.string().trim().min(8, "Nomor WhatsApp minimal 8 digit.").max(30),
+    delivery_method: z.string().trim().min(2).max(100).optional().default("Kurir / Kirim"),
+    shipping_address: z
+      .string()
+      .trim()
+      .min(5, "Alamat pengiriman wajib diisi lengkap untuk pengiriman via kurir.")
+      .max(500),
+    payment_method: z.enum(["Transfer", "Cicilan"]).optional().default("Transfer"),
+    installment_tenor: installmentTenorSchema.nullable().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.payment_method === "Cicilan" && !data.installment_tenor) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["installment_tenor"],
+        message: "Pilih tenor cicilan 3, 6, atau 12 bulan.",
+      });
+    }
+  });
 
 export const resolveOnlineOrderSchema = z.object({
   decision: z.enum(["approve", "reject"]),
   payment_method: paymentMethodEnum.optional(),
+  installment_tenor: installmentTenorSchema.nullable().optional(),
+  note: z.string().trim().max(250).optional().default(""),
+});
+
+export const payInstallmentSchema = z.object({
+  payment_method: z.enum(["Tunai", "QRIS", "Transfer", "E-Wallet", "Kartu Kredit"]).default("Tunai"),
   note: z.string().trim().max(250).optional().default(""),
 });
 

@@ -47,6 +47,7 @@ export async function GET() {
     delivery_method: s.delivery_method || "Ambil di Toko",
     shipping_address: s.shipping_address || "",
     payment_method: s.payment_method || "Transfer",
+    installment_tenor: s.installment_tenor ? Number(s.installment_tenor) : null,
     total_amount: Number(s.total_amount || 0),
     created_at: s.created_at,
     items: (s.sale_items || []).map((it) => ({
@@ -92,6 +93,7 @@ export async function POST(request) {
     p_customer_name: v.customer_name,
     p_customer_phone: v.customer_phone,
     p_note: v.note,
+    p_installment_tenor: v.payment_method === "Cicilan" ? (v.installment_tenor ?? 3) : null,
   });
 
   if (error) return fail(translateDbError(error, "Gagal memproses transaksi kasir."), 400);
@@ -99,7 +101,10 @@ export async function POST(request) {
   return ok(
     {
       sale: data,
-      message: `Pembayaran ${data.payment_method} (${data.invoice_code}) tercatat. Kembalian RP ${Number(data.change_amount || 0).toLocaleString("id-ID")}.`,
+      message:
+        data.payment_method === "Cicilan"
+          ? `Cicilan ${data.installment_tenor} bulan (${data.invoice_code}) berhasil dibuat & jadwal angsuran tersinkron.`
+          : `Pembayaran ${data.payment_method} (${data.invoice_code}) tercatat. Kembalian RP ${Number(data.change_amount || 0).toLocaleString("id-ID")}.`,
     },
     201,
   );

@@ -2,6 +2,9 @@ import { useState } from "react";
 import { Laptop, LogOut, Smartphone, X } from "lucide-react";
 import { apiRequest } from "../lib/api/client.js";
 
+const rupiah = (n) => `Rp ${Number(n || 0).toLocaleString("id-ID")}`;
+const DUE_FMT = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" });
+
 const CLAIM_LABELS = {
   diajukan: ["Diajukan", "approval"],
   diproses: ["Diproses", "approval"],
@@ -127,10 +130,12 @@ function AkunDashboard({ store, user, onLogout, onTrack, onBook }) {
   const [savingAddr, setSavingAddr] = useState(false);
 
   const summary = store?.customerSummary;
-  const stats = summary?.stats || { activeServices: 0, pendingApproval: 0, activeWarranties: 0 };
+  const stats = summary?.stats || { activeServices: 0, pendingApproval: 0, activeWarranties: 0, activeInstallments: 0 };
   const devices = summary?.devices || [];
   const history = summary?.history || [];
   const claims = summary?.claims || store?.warrantyClaims || [];
+  const installments = summary?.installments || store?.installments || [];
+  const activeInstallmentCount = installments.filter((p) => p.status === "aktif").length;
 
   const saveAddress = async (e) => {
     e.preventDefault();
@@ -288,7 +293,7 @@ function AkunDashboard({ store, user, onLogout, onTrack, onBook }) {
           <div className="akundash-history__head">
             <h2 className="akundash-history__title">Riwayat Transaksi</h2>
             <div className="akundash-chips">
-              {["Semua", "Servis", "Pembelian", "Klaim Garansi"].map((item) => (
+              {["Semua", "Servis", "Pembelian", "Jadwal Cicilan", "Klaim Garansi"].map((item) => (
                 <button
                   key={item}
                   type="button"
@@ -296,12 +301,76 @@ function AkunDashboard({ store, user, onLogout, onTrack, onBook }) {
                   className={`akundash-chip ${filter === item ? "akundash-chip--active" : ""}`}
                 >
                   {item}
+                  {item === "Jadwal Cicilan" && activeInstallmentCount > 0 ? ` (${activeInstallmentCount})` : ""}
                 </button>
               ))}
             </div>
           </div>
 
-          {filter === "Klaim Garansi" ? (
+          {filter === "Jadwal Cicilan" ? (
+            <ul className="akundash-history-list">
+              {installments.length === 0 ? (
+                <li className="akundash-card akundash-tx">
+                  <p className="akundash-tx__meta">Belum ada transaksi cicilan yang tercatat.</p>
+                </li>
+              ) : (
+                installments.map((plan) => (
+                  <li key={plan.id} className="akundash-card" style={{ padding: "1rem 1.15rem", display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.75rem", flexWrap: "wrap" }}>
+                      <div>
+                        <p className="akundash-tx__id">
+                          #{plan.plan_code} · {plan.source_type} #{plan.reference_code} · Tenor {plan.tenor_months} Bulan
+                        </p>
+                        <h3 className="akundash-tx__title">{plan.item_summary || `Cicilan #${plan.reference_code}`}</h3>
+                        <p className="akundash-tx__meta">
+                          Total {rupiah(plan.total_amount)} · Terbayar {rupiah(plan.paid_amount)} ({plan.paid_count}/{plan.tenor_months} bln) · Sisa <strong>{rupiah(plan.remaining_amount)}</strong>
+                        </p>
+                      </div>
+                      <span className={`akundash-badge akundash-badge--${plan.status === "lunas" ? "done" : "approval"}`}>
+                        {plan.status === "lunas" ? "Lunas" : `Aktif · ${plan.paid_count}/${plan.tenor_months}`}
+                      </span>
+                    </div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem", borderTop: "1px solid #e6edf5", paddingTop: "0.65rem" }}>
+                      {(plan.schedules || []).map((sch) => (
+                        <div
+                          key={sch.id}
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            gap: "0.5rem",
+                            flexWrap: "wrap",
+                            fontSize: "0.875rem",
+                            padding: "0.45rem 0.65rem",
+                            borderRadius: "8px",
+                            background: sch.status === "lunas" ? "#f0fdf4" : "#f8fafc",
+                          }}
+                        >
+                          <div>
+                            <strong>Angsuran ke-{sch.installment_no}</strong>
+                            <span style={{ color: "#64748b", marginLeft: "0.45rem" }}>
+                              Jatuh tempo {DUE_FMT.format(new Date(`${sch.due_date}T00:00:00+07:00`))}
+                            </span>
+                            {sch.status === "lunas" && sch.payment_method && (
+                              <span style={{ color: "#15803d", marginLeft: "0.45rem" }}>
+                                · Dibayar via {sch.payment_method}
+                              </span>
+                            )}
+                          </div>
+                          <div style={{ display: "flex", alignItems: "center", gap: "0.55rem" }}>
+                            <strong>{rupiah(sch.amount)}</strong>
+                            <span className={`akundash-badge akundash-badge--${sch.status === "lunas" ? "done" : "warranty"}`}>
+                              {sch.status === "lunas" ? "Lunas" : "Belum Bayar"}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </li>
+                ))
+              )}
+            </ul>
+          ) : filter === "Klaim Garansi" ? (
             <ul className="akundash-history-list">
               {claims.length === 0 ? (
                 <li className="akundash-card akundash-tx">

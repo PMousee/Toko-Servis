@@ -38,13 +38,16 @@ const RETURN_DELIVERY_OPTIONS = [
 ];
 
 const SHIPPING_DELIVERIES = new Set(["Antar Kurir NexService", "Kirim via Ekspedisi"]);
-const WA_PAYMENT_METHODS = new Set(["Transfer", "QRIS"]);
+const WA_PAYMENT_METHODS = new Set(["Transfer", "QRIS", "Cicilan"]);
+const TENOR_OPTIONS = [3, 6, 12];
+const calcMonthly = (total, tenor) => Math.ceil(Number(total || 0) / Number(tenor || 3));
 
 function getPaymentOptions(deliveryMethod) {
   if (deliveryMethod === "Kirim via Ekspedisi") {
     return [
       { id: "Transfer", label: "Transfer Bank" },
       { id: "QRIS", label: "QRIS" },
+      { id: "Cicilan", label: "Cicilan (3/6/12 Bln)" },
     ];
   }
   if (deliveryMethod === "Antar Kurir NexService") {
@@ -52,12 +55,14 @@ function getPaymentOptions(deliveryMethod) {
       { id: "Transfer", label: "Transfer Bank" },
       { id: "QRIS", label: "QRIS" },
       { id: "Tunai", label: "Tunai (Bayar ke Kurir)" },
+      { id: "Cicilan", label: "Cicilan (3/6/12 Bln)" },
     ];
   }
   return [
     { id: "Tunai", label: "Tunai (Bayar di Kasir)" },
     { id: "Transfer", label: "Transfer Bank" },
     { id: "QRIS", label: "QRIS" },
+    { id: "Cicilan", label: "Cicilan (3/6/12 Bln)" },
   ];
 }
 
@@ -76,8 +81,12 @@ function getDefaultPaymentMethod(deliveryMethod, savedPayment) {
   return SHIPPING_DELIVERIES.has(deliveryMethod) ? "Transfer" : "Tunai";
 }
 
-function buildServiceWaUrl(ticket, { customerName, customerPhone, delivery, address, paymentMethod }) {
+function buildServiceWaUrl(ticket, { customerName, customerPhone, delivery, address, paymentMethod, installmentTenor }) {
   const workLabel = ticket.diagnosisWork || ticket.complaint || "-";
+  const payLabel =
+    paymentMethod === "Cicilan" && installmentTenor
+      ? `Cicilan ${installmentTenor} Bulan (${rupiah(calcMonthly(ticket.total, installmentTenor))}/bulan)`
+      : paymentMethod;
   const lines = [
     "Halo Customer Service NexService, saya telah menyetujui biaya servis dan ingin konfirmasi ongkir serta pembayaran berikut:",
     "",
@@ -92,13 +101,13 @@ function buildServiceWaUrl(ticket, { customerName, customerPhone, delivery, addr
     "*Pengantaran & Pembayaran*",
     `- Pengantaran Unit Selesai: ${delivery}`,
     ...(address ? [`- Alamat Pengiriman: ${address}`] : []),
-    `- Metode Pembayaran: ${paymentMethod}`,
+    `- Metode Pembayaran: ${payLabel}`,
     "",
     "*Identitas Pelanggan*",
     `- Nama: ${customerName || "-"}`,
     `- No. WhatsApp: ${customerPhone || "-"}`,
     "",
-    `Mohon informasi biaya pengiriman serta detail pembayaran ${paymentMethod} untuk servis #${ticket.code}. Terima kasih!`,
+    `Mohon informasi biaya pengiriman serta detail pembayaran ${payLabel} untuk servis #${ticket.code}. Terima kasih!`,
   ];
   return `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(lines.join("\n"))}`;
 }
@@ -152,6 +161,7 @@ function mapApiTicket(t) {
     returnDeliveryMethod,
     returnAddress: t.return_address || "",
     preferredPaymentMethod: t.preferred_payment_method || "",
+    installmentTenor: t.installment_tenor ? Number(t.installment_tenor) : null,
     status,
     statusLabel,
     receivedAt: formatTimeId(t.created_at),
@@ -244,6 +254,7 @@ export default function Lacak({ store, user, initialQuery = "" }) {
   const [returnDelivery, setReturnDelivery] = useState("Ambil di Tempat");
   const [returnAddress, setReturnAddress] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("Tunai");
+  const [installmentTenor, setInstallmentTenor] = useState(3);
   const initializedTicketCodeRef = useRef("");
   const userSelectedRef = useRef(false);
   const prevInitialQueryRef = useRef(initialQuery);
@@ -260,6 +271,7 @@ export default function Lacak({ store, user, initialQuery = "" }) {
       const defAddr = mapped.returnAddress || mapped.pickupAddress || fallbackAddress;
       setReturnDelivery(defDelivery);
       setPaymentMethod(defPayment);
+      setInstallmentTenor(mapped.installmentTenor || 3);
       setReturnAddress(defAddr);
       setApprovalError("");
       initializedTicketCodeRef.current = mapped.code;
@@ -396,6 +408,7 @@ export default function Lacak({ store, user, initialQuery = "" }) {
               returnDeliveryMethod: returnDelivery,
               returnAddress: isShippingSelected ? returnAddress.trim() : "",
               paymentMethod,
+              ...(paymentMethod === "Cicilan" ? { installmentTenor } : {}),
             }
           : {},
       );
@@ -417,6 +430,7 @@ export default function Lacak({ store, user, initialQuery = "" }) {
           delivery: returnDelivery,
           address: returnAddress.trim(),
           paymentMethod,
+          installmentTenor: paymentMethod === "Cicilan" ? installmentTenor : null,
         });
         const opened = window.open(waUrl, "_blank", "noopener,noreferrer");
         if (!opened) {
@@ -441,6 +455,7 @@ export default function Lacak({ store, user, initialQuery = "" }) {
           delivery: current.returnDeliveryMethod,
           address: current.returnAddress || current.pickupAddress || "",
           paymentMethod: current.preferredPaymentMethod || "Transfer",
+          installmentTenor: current.installmentTenor || null,
         })
       : "";
 
@@ -652,6 +667,30 @@ export default function Lacak({ store, user, initialQuery = "" }) {
                     </div>
                   </div>
 
+                  {paymentMethod === "Cicilan" && current.total > 0 && (
+                    <div className="lacak-approval-section">
+                      <span className="pdetail-order-label">Pilih Tenor Cicilan (Otomatis Sinkron Biaya)</span>
+                      <div className="produk-chips">
+                        {TENOR_OPTIONS.map((t) => (
+                          <button
+                            key={t}
+                            type="button"
+                            disabled={deciding}
+                            onClick={() => setInstallmentTenor(t)}
+                            className={`produk-chip produk-chip--bordered ${
+                              installmentTenor === t ? "produk-chip--active" : ""
+                            }`}
+                          >
+                            {t} Bln · {rupiah(calcMonthly(current.total, t))}/bln
+                          </button>
+                        ))}
+                      </div>
+                      <p className="pdetail-order-total__note">
+                        Jadwal cicilan {installmentTenor} bulan ({rupiah(calcMonthly(current.total, installmentTenor))}/bulan) akan otomatis muncul di menu Akun &rarr; Jadwal Cicilan saat serah terima di kasir.
+                      </p>
+                    </div>
+                  )}
+
                   {isShippingSelected && (
                     <div className="pdetail-order-total pdetail-order-total--stacked">
                       <div className="pdetail-order-total__row">
@@ -727,7 +766,12 @@ export default function Lacak({ store, user, initialQuery = "" }) {
                   {current.preferredPaymentMethod && (
                     <div className="lacak-delivery-summary__row">
                       <span>Metode Pembayaran</span>
-                      <strong>{current.preferredPaymentMethod}</strong>
+                      <strong>
+                        {current.preferredPaymentMethod}
+                        {current.preferredPaymentMethod === "Cicilan" && current.installmentTenor
+                          ? ` ${current.installmentTenor} Bln (${rupiah(calcMonthly(current.total, current.installmentTenor))}/bln)`
+                          : ""}
+                      </strong>
                     </div>
                   )}
                   {savedIsShipping && (current.rawStatus === "dikerjakan" || current.rawStatus === "siap_diambil") && (

@@ -40,7 +40,7 @@ export default function Laporan({ store, onMenuClick }) {
     return () => {
       active = false;
     };
-  }, [period, store.sales.length, store.income.length, store.returns?.length, store.liveTick, reloadKey]);
+  }, [period, store.sales.length, store.income.length, store.returns?.length, store.installments?.length, store.liveTick, reloadKey]);
 
   const now = new Date();
   const since = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
@@ -74,6 +74,7 @@ export default function Laporan({ store, onMenuClick }) {
   const cf = report?.cashFlow || {
     cashInTunai: 0,
     cashInDigital: 0,
+    cashInInstallments: 0,
     creditPending: 0,
     totalCashIn: 0,
     cashOutReturns: returns,
@@ -105,10 +106,11 @@ export default function Laporan({ store, onMenuClick }) {
   ];
 
   const arusKasRows = [
-    ["Kas Masuk Tunai (Produk & Servis)", cf.cashInTunai],
-    ["Kas Masuk Digital / Bank (QRIS, Transfer, PayLater, E-Wallet, Kartu)", cf.cashInDigital],
+    ["Kas Masuk Tunai (Produk, Servis & Angsuran)", cf.cashInTunai],
+    ["Kas Masuk Digital / Bank (QRIS, Transfer, E-Wallet, Kartu & Angsuran)", cf.cashInDigital],
+    ...(cf.cashInInstallments > 0 ? [["↳ Termasuk Pelunasan Angsuran Cicilan", cf.cashInInstallments]] : []),
     ["Total Arus Kas Masuk", cf.totalCashIn],
-    ...(cf.creditPending > 0 ? [["Piutang Penjualan Belum Cair", cf.creditPending]] : []),
+    ...(cf.creditPending > 0 ? [["Piutang Penjualan Cicilan (Belum Jatuh Tempo)", cf.creditPending]] : []),
     ["Kas Keluar Retur / Refund", -cf.cashOutReturns],
     ["Kas Keluar Harga Pokok / Pembelian", -cf.cashOutCogs],
     ["Kas Keluar Biaya Operasional", -cf.cashOutOperational],
@@ -117,8 +119,8 @@ export default function Laporan({ store, onMenuClick }) {
   ];
 
   const neracaRows = [
-    ["Aset — Kas & Bank (Tunai, Transfer, PayLater & EDC)", bs.cashAndBank],
-    ["Aset — Piutang Usaha", bs.receivables],
+    ["Aset — Kas & Bank (Tunai, Digital & Angsuran Lunas)", bs.cashAndBank],
+    ["Aset — Piutang Usaha (Cicilan Belum Lunas)", bs.receivables],
     ["Aset — Persediaan Barang (Stok)", bs.inventoryValue],
     ["Total Aset", bs.totalAssets],
     ["Kewajiban / Utang Usaha", bs.totalLiabilities],

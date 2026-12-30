@@ -6,13 +6,15 @@ import { categories, payMethods } from "../data.js";
 const rupiah = (n) => `RP ${Number(n || 0).toLocaleString("id-ID")}`;
 const chip = (active) => `chip-btn ${active ? "chip-btn--active" : ""}`;
 const DATE_FMT = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-const PAYLATER_PROVIDERS = ["SPayLater", "Yup", "Kredivo", "Akulaku", "Home Credit", "Cicilan EDC 0%"];
+const DUE_FMT = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" });
+const TENOR_OPTIONS = [3, 6, 12];
+const INSTALLMENT_PAY_METHODS = ["Tunai", "Transfer", "QRIS", "E-Wallet", "Kartu Kredit"];
+const calcMonthly = (total, tenor) => Math.ceil(Number(total || 0) / Number(tenor || 3));
 
-function buildPaymentNote(method, provider, refText) {
+function buildPaymentNote(method, tenor, refText) {
   const ref = String(refText || "").trim();
   if (method === "Cicilan") {
-    const prov = provider || PAYLATER_PROVIDERS[0];
-    return ref ? `${prov} · Ref ${ref}` : prov;
+    return `Cicilan ${Number(tenor || 3)} bulan`;
   }
   if (method === "Kartu Kredit") {
     return ref ? `EDC Ref ${ref}` : "";
@@ -199,7 +201,18 @@ export default function Kasir({
   selectedServiceCodes: controlledServiceCodes,
   setSelectedServiceCodes: setControlledServiceCodes,
 }) {
-  const { products, services = [], sales = [], pendingOrders = [], returns = [], checkoutKasir, createReturn, resolveOrder } = store;
+  const {
+    products,
+    services = [],
+    sales = [],
+    pendingOrders = [],
+    returns = [],
+    installments = [],
+    checkoutKasir,
+    createReturn,
+    resolveOrder,
+    payInstallment,
+  } = store;
   const find = (id) => products.find((p) => p.id === Number(id));
   const [cart, setCart] = useState({}); // { idProduk: jumlah }
   const [query, setQuery] = useState("");
@@ -207,7 +220,7 @@ export default function Kasir({
   const [localServiceCodes, setLocalServiceCodes] = useState([]);
   const [method, setMethod] = useState("Tunai");
   const [received, setReceived] = useState("");
-  const [paylaterProvider, setPaylaterProvider] = useState(PAYLATER_PROVIDERS[0]);
+  const [installmentTenor, setInstallmentTenor] = useState(3);
   const [paymentRef, setPaymentRef] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -215,10 +228,13 @@ export default function Kasir({
   const [paying, setPaying] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
   const [orderMethods, setOrderMethods] = useState({});
-  const [orderProviders, setOrderProviders] = useState({});
+  const [orderTenors, setOrderTenors] = useState({});
   const [orderRefs, setOrderRefs] = useState({});
   const [resolvingOrderId, setResolvingOrderId] = useState(null);
   const [orderNotice, setOrderNotice] = useState("");
+  const [schedPayMethods, setSchedPayMethods] = useState({});
+  const [payingScheduleId, setPayingScheduleId] = useState(null);
+  const [installmentNotice, setInstallmentNotice] = useState("");
 
   const category = controlledCategory ?? localCategory;
   const setCategory = setControlledCategory ?? setLocalCategory;
@@ -227,7 +243,9 @@ export default function Kasir({
 
   const isServiceTab = category === "Servis";
   const isOrdersTab = category === "Pesanan";
+  const isInstallmentsTab = category === "Cicilan";
   const readyServices = services.filter((s) => s.step === 4);
+  const activeInstallments = installments.filter((p) => p.status === "aktif");
   const q = query.trim().toLowerCase();
 
   // Tab Semua & kategori produk hanya menampilkan produk (terpisah dari servis & pesanan)
@@ -251,17 +269,46 @@ export default function Kasir({
       .includes(q),
   );
 
+  // Tab Jadwal Cicilan menampilkan seluruh rencana & jadwal angsuran pelanggan (sinkron realtime)
+  const shownInstallments = installments.filter((p) =>
+    `${p.plan_code} ${p.reference_code} ${p.customer_name} ${p.customer_phone} ${p.item_summary} ${p.source_type}`
+      .toLowerCase()
+      .includes(q),
+  );
+
+  const handlePaySchedule = async (plan, sched) => {
+    if (payingScheduleId) return;
+    setPayingScheduleId(sched.id);
+    setInstallmentNotice("");
+    try {
+      const chosenMethod = schedPayMethods[sched.id] || "Tunai";
+      const res = await payInstallment(sched.id, chosenMethod, `Pelunasan ${plan.plan_code} ke-${sched.installment_no}`);
+      setInstallmentNotice(res?.message || `Angsuran ke-${sched.installment_no} (${plan.plan_code}) lunas.`);
+    } catch (err) {
+      setInstallmentNotice(err.message || "Gagal mencatat pembayaran angsuran.");
+    } finally {
+      setPayingScheduleId(null);
+    }
+  };
+
   const handleResolveOrder = async (order, decision) => {
     if (resolvingOrderId) return;
     setResolvingOrderId(order.id);
     setOrderNotice("");
     try {
       const chosenMethod = orderMethods[order.id] || order.payment_method || "Transfer";
+      const chosenTenor = orderTenors[order.id] || order.installment_tenor || 3;
       const note =
         decision === "approve"
-          ? buildPaymentNote(chosenMethod, orderProviders[order.id], orderRefs[order.id])
+          ? buildPaymentNote(chosenMethod, chosenTenor, orderRefs[order.id])
           : "";
-      const res = await resolveOrder(order.id, decision, decision === "approve" ? chosenMethod : undefined, note);
+      const res = await resolveOrder(
+        order.id,
+        decision,
+        decision === "approve" ? chosenMethod : undefined,
+        note,
+        decision === "approve" && chosenMethod === "Cicilan" ? chosenTenor : null,
+      );
       setOrderNotice(res?.message || (decision === "approve" ? "Pesanan dikonfirmasi." : "Pesanan dibatalkan."));
     } catch (err) {
       setOrderNotice(err.message || "Gagal memproses konfirmasi pesanan.");
@@ -304,6 +351,9 @@ export default function Kasir({
       const preferred = svc?.detail?.preferredPaymentMethod;
       if (preferred && payMethods.includes(preferred)) {
         setMethod(preferred);
+        if (preferred === "Cicilan" && svc?.detail?.installmentTenor) {
+          setInstallmentTenor(Number(svc.detail.installmentTenor));
+        }
       }
     }
     setSelectedServiceCodes((prev) =>
@@ -311,17 +361,27 @@ export default function Kasir({
     );
   };
 
+  const needsCustomerForCicilan =
+    method === "Cicilan" &&
+    lines.length > 0 &&
+    (!customerName.trim() || customerPhone.replace(/\D/g, "").length < 8);
+
   const pay = async () => {
     if (paying || !hasItems || paid < total) return;
+    if (needsCustomerForCicilan) {
+      setMessage("Isi Nama Pembeli dan No. WA aktif (minimal 8 digit) untuk transaksi Cicilan.");
+      return;
+    }
     setPaying(true);
     setMessage("");
     try {
       const codes = serviceLines.map((s) => s.code);
-      const paymentNote = buildPaymentNote(method, paylaterProvider, paymentRef);
+      const paymentNote = buildPaymentNote(method, installmentTenor, paymentRef);
       const res = await checkoutKasir({
         lines,
         serviceCodes: codes,
         method,
+        installmentTenor: method === "Cicilan" ? installmentTenor : null,
         amountReceived: method === "Tunai" ? received : null,
         customerName,
         customerPhone,
@@ -331,8 +391,13 @@ export default function Kasir({
       if (res?.sale?.invoice_code) parts.push(`Produk (${res.sale.invoice_code})`);
       if (codes.length > 0) parts.push(`Servis ${codes.join(", ")}`);
       const changeText = method === "Tunai" ? ` Kembalian ${rupiah(paid - total)}.` : "";
-      const noteText = paymentNote ? ` (${paymentNote})` : "";
-      setMessage(`Pembayaran ${method}${noteText} untuk ${parts.join(" & ")} tercatat.${changeText}`);
+      const cicilanText =
+        method === "Cicilan"
+          ? ` (${installmentTenor} bln · ${rupiah(calcMonthly(total, installmentTenor))}/bln — jadwal angsuran otomatis tersinkron)`
+          : paymentNote
+            ? ` (${paymentNote})`
+            : "";
+      setMessage(`Pembayaran ${method}${cicilanText} untuk ${parts.join(" & ")} tercatat.${changeText}`);
       setCart({});
       setSelectedServiceCodes([]);
       setReceived("");
@@ -355,11 +420,13 @@ export default function Kasir({
         <div className="page-header__title-wrap">
           <h1 className="page-title">KASIR</h1>
           <p className="page-subtitle">
-            {isOrdersTab
-              ? "Konfirmasi Atau Tolak Pembelian Produk Online Dari Pelanggan"
-              : isServiceTab
-                ? "Ketuk Unit Servis Siap Diambil Untuk Memproses Pembayaran"
-                : "Ketuk Produk Untuk Menambahkan Ke Keranjang"}
+            {isInstallmentsTab
+              ? "Pantau & Catat Pembayaran Angsuran Cicilan Pelanggan (Sinkron ke Akun & Laporan)"
+              : isOrdersTab
+                ? "Konfirmasi Atau Tolak Pembelian Produk Online Dari Pelanggan"
+                : isServiceTab
+                  ? "Ketuk Unit Servis Siap Diambil Untuk Memproses Pembayaran"
+                  : "Ketuk Produk Untuk Menambahkan Ke Keranjang"}
           </p>
         </div>
         <button type="button" onClick={() => setReturnOpen(true)} className="page-action-btn">
@@ -374,18 +441,22 @@ export default function Kasir({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={
-              isOrdersTab
-                ? "Cari Kode Invoice, Produk, atau Nama Pelanggan"
-                : isServiceTab
-                  ? "Cari Kode Servis, Unit, atau Pelanggan"
-                  : "Cari Nama Produk"
+              isInstallmentsTab
+                ? "Cari Kode Cicilan, Invoice, Nama, atau No. HP Pelanggan"
+                : isOrdersTab
+                  ? "Cari Kode Invoice, Produk, atau Nama Pelanggan"
+                  : isServiceTab
+                    ? "Cari Kode Servis, Unit, atau Pelanggan"
+                    : "Cari Nama Produk"
             }
             aria-label={
-              isOrdersTab
-                ? "Cari pesanan menunggu konfirmasi"
-                : isServiceTab
-                  ? "Cari tiket servis siap diambil"
-                  : "Cari nama produk"
+              isInstallmentsTab
+                ? "Cari jadwal cicilan pelanggan"
+                : isOrdersTab
+                  ? "Cari pesanan menunggu konfirmasi"
+                  : isServiceTab
+                    ? "Cari tiket servis siap diambil"
+                    : "Cari nama produk"
             }
             className="search-input"
           />
@@ -424,9 +495,118 @@ export default function Kasir({
                 {pendingOrders.length}
               </span>
             </button>
+            <button
+              type="button"
+              onClick={() => setCategory("Cicilan")}
+              className={`${chip(isInstallmentsTab)} kasir-service-chip`}
+            >
+              <span>Jadwal Cicilan</span>
+              <span
+                className={`kasir-service-chip__count ${
+                  activeInstallments.length > 0 ? "kasir-service-chip__count--pending" : ""
+                }`}
+              >
+                {activeInstallments.length}
+              </span>
+            </button>
           </div>
 
-          {isOrdersTab ? (
+          {isInstallmentsTab ? (
+            <>
+              {installmentNotice && <p role="status" className="service-dialog__status">{installmentNotice}</p>}
+              <div className="kasir-orders-grid">
+                {shownInstallments.map((plan) => (
+                  <article key={plan.id} className="kasir-order-card">
+                    <div className="kasir-order-card__head">
+                      <span className="kasir-product__code">
+                        #{plan.plan_code} · {plan.source_type} #{plan.reference_code}
+                      </span>
+                      <span className="kasir-order-card__time">
+                        {plan.status === "lunas" ? "Lunas" : `Aktif (${plan.paid_count}/${plan.tenor_months} bln)`}
+                      </span>
+                    </div>
+                    <p className="kasir-product__name">{plan.item_summary || `Cicilan #${plan.reference_code}`}</p>
+                    <p className="kasir-product__spec">
+                      {plan.customer_name}{plan.customer_phone ? ` · ${plan.customer_phone}` : ""} · Tenor {plan.tenor_months} Bulan
+                    </p>
+                    <p className="kasir-product__price">
+                      Sisa {rupiah(plan.remaining_amount)}
+                      <span className="kasir-order-card__time">
+                        {" "}· Total {rupiah(plan.total_amount)} (Terbayar {rupiah(plan.paid_amount)})
+                      </span>
+                    </p>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem", marginTop: "0.35rem" }}>
+                      {(plan.schedules || []).map((sch) => {
+                        const isPaid = sch.status === "lunas";
+                        const busy = payingScheduleId === sch.id;
+                        return (
+                          <div
+                            key={sch.id}
+                            style={{
+                              display: "flex",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                              gap: "0.5rem",
+                              flexWrap: "wrap",
+                              padding: "0.5rem 0.65rem",
+                              borderRadius: "8px",
+                              background: isPaid ? "rgba(34, 197, 94, 0.12)" : "rgba(15, 23, 42, 0.05)",
+                              fontSize: "0.85rem",
+                            }}
+                          >
+                            <div>
+                              <strong>Ke-{sch.installment_no}</strong> · {rupiah(sch.amount)}
+                              <div className="kasir-order-card__time">
+                                Jatuh tempo: {DUE_FMT.format(new Date(`${sch.due_date}T00:00:00+07:00`))}
+                                {isPaid && sch.payment_method ? ` · Lunas (${sch.payment_method})` : ""}
+                              </div>
+                            </div>
+                            {isPaid ? (
+                              <span className="kasir-product__stock kasir-product__stock--ready">Lunas</span>
+                            ) : (
+                              <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+                                <select
+                                  disabled={busy}
+                                  value={schedPayMethods[sch.id] || "Tunai"}
+                                  onChange={(e) =>
+                                    setSchedPayMethods((prev) => ({ ...prev, [sch.id]: e.target.value }))
+                                  }
+                                  className="field-input field-input--solid"
+                                  style={{ padding: "0.3rem 0.5rem", fontSize: "0.8rem", width: "auto" }}
+                                >
+                                  {INSTALLMENT_PAY_METHODS.map((pm) => (
+                                    <option key={pm} value={pm}>{pm}</option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => handlePaySchedule(plan, sch)}
+                                  className="kasir-order-btn kasir-order-btn--approve"
+                                  style={{ padding: "0.35rem 0.65rem", fontSize: "0.8rem" }}
+                                >
+                                  <Check size={14} /> {busy ? "..." : "Bayar"}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </article>
+                ))}
+              </div>
+              {shownInstallments.length === 0 && (
+                <p className="kasir-empty">
+                  {store.loading
+                    ? "Memuat jadwal cicilan..."
+                    : installments.length === 0
+                      ? "Belum ada transaksi cicilan. Pilih metode Cicilan (3, 6, atau 12 bulan) di keranjang atau pesanan online."
+                      : "Data cicilan tidak ditemukan."}
+                </p>
+              )}
+            </>
+          ) : isOrdersTab ? (
             <>
               {orderNotice && <p role="status" className="service-dialog__status">{orderNotice}</p>}
               <div className="kasir-orders-grid">
@@ -468,31 +648,26 @@ export default function Kasir({
                         </select>
                       </label>
                       {activeMethod === "Cicilan" && (
-                        <>
-                          <label className="kasir-order-card__method">
-                            <span>Penyedia PayLater / Leasing</span>
-                            <select
-                              disabled={busy}
-                              value={orderProviders[o.id] || PAYLATER_PROVIDERS[0]}
-                              onChange={(e) => setOrderProviders((prev) => ({ ...prev, [o.id]: e.target.value }))}
-                              className="field-input field-input--solid"
-                            >
-                              {PAYLATER_PROVIDERS.map((prov) => (
-                                <option key={prov} value={prov}>{prov}</option>
-                              ))}
-                            </select>
-                          </label>
-                          <label className="kasir-order-card__method">
-                            <span>No. Referensi (Opsional)</span>
-                            <input
-                              disabled={busy}
-                              value={orderRefs[o.id] || ""}
-                              onChange={(e) => setOrderRefs((prev) => ({ ...prev, [o.id]: e.target.value }))}
-                              placeholder="Mis. SPL-882410"
-                              className="field-input field-input--solid"
-                            />
-                          </label>
-                        </>
+                        <div className="kasir-order-card__method">
+                          <span>Tenor Cicilan (Otomatis Sinkron Harga)</span>
+                          <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap", marginTop: "0.25rem" }}>
+                            {TENOR_OPTIONS.map((t) => {
+                              const picked = (orderTenors[o.id] || o.installment_tenor || 3) === t;
+                              return (
+                                <button
+                                  key={t}
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => setOrderTenors((prev) => ({ ...prev, [o.id]: t }))}
+                                  className={chip(picked)}
+                                  style={{ fontSize: "0.78rem", padding: "0.3rem 0.55rem" }}
+                                >
+                                  {t} Bln ({rupiah(calcMonthly(o.total_amount, t))}/bln)
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
                       )}
                       {activeMethod === "Kartu Kredit" && (
                         <label className="kasir-order-card__method">
@@ -691,21 +866,23 @@ export default function Kasir({
           {lines.length > 0 && (
             <>
               <label className="kasir-cart__received">
-                Nama Pembeli (Opsional)
+                Nama Pembeli {method === "Cicilan" ? "(Wajib untuk Cicilan)" : "(Opsional)"}
                 <input
                   value={customerName}
                   disabled={paying}
+                  required={method === "Cicilan"}
                   onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="Pelanggan Walk-in"
+                  placeholder={method === "Cicilan" ? "Nama lengkap pembeli" : "Pelanggan Walk-in"}
                   className="kasir-cart__received-input"
                 />
               </label>
               <label className="kasir-cart__received">
-                No. WA Pembeli (Opsional)
+                No. WA Pembeli {method === "Cicilan" ? "(Wajib untuk Cicilan)" : "(Opsional)"}
                 <input
                   type="tel"
                   value={customerPhone}
                   disabled={paying}
+                  required={method === "Cicilan"}
                   onChange={(e) => setCustomerPhone(e.target.value)}
                   placeholder="08xx (otomatis terhubung ke akun member)"
                   className="kasir-cart__received-input"
@@ -737,34 +914,29 @@ export default function Kasir({
             </label>
           )}
           {method === "Cicilan" && (
-            <>
-              <label className="kasir-cart__received">
-                Penyedia PayLater / Leasing
-                <select
-                  value={paylaterProvider}
-                  disabled={paying}
-                  onChange={(e) => setPaylaterProvider(e.target.value)}
-                  className="kasir-cart__received-input"
-                >
-                  {PAYLATER_PROVIDERS.map((prov) => (
-                    <option key={prov} value={prov}>{prov}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="kasir-cart__received">
-                No. Referensi / Approval (Opsional)
-                <input
-                  value={paymentRef}
-                  disabled={paying}
-                  onChange={(e) => setPaymentRef(e.target.value)}
-                  placeholder="Mis. SPL-882410 / YUP-110293"
-                  className="kasir-cart__received-input"
-                />
-              </label>
-              <p className="modal-form__hint">
-                Cicilan ditangani penyedia pihak ketiga; dana dicairkan ke rekening bank toko (Kas Masuk Digital).
-              </p>
-            </>
+            <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
+              <span className="kasir-cart__received" style={{ marginBottom: 0 }}>
+                Pilih Tenor Cicilan (Sinkron Harga)
+              </span>
+              <div className="kasir-cart__methods">
+                {TENOR_OPTIONS.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    disabled={paying}
+                    onClick={() => setInstallmentTenor(t)}
+                    className={chip(installmentTenor === t)}
+                  >
+                    {t} Bulan
+                  </button>
+                ))}
+              </div>
+              {total > 0 && (
+                <p className="modal-form__hint" style={{ color: "var(--color-white)", opacity: 0.92 }}>
+                  Angsuran: <strong>{rupiah(calcMonthly(total, installmentTenor))} / bln</strong> × {installmentTenor} bulan (Total {rupiah(total)}). Jadwal cicilan otomatis tersinkron ke Pelanggan &amp; Laporan Piutang.
+                </p>
+              )}
+            </div>
           )}
           {method === "Kartu Kredit" && (
             <>
@@ -784,8 +956,16 @@ export default function Kasir({
             </>
           )}
           {paid < total && <p className="kasir-cart__warning">Uang kurang {rupiah(total - paid)}.</p>}
-          <button type="button" onClick={pay} disabled={paying || !hasItems || paid < total} className="kasir-cart__pay">
-            {paying ? "Memproses..." : "Bayar"}
+          {needsCustomerForCicilan && (
+            <p className="kasir-cart__warning">Isi Nama Pembeli &amp; No. WA (min. 8 digit) untuk Cicilan.</p>
+          )}
+          <button
+            type="button"
+            onClick={pay}
+            disabled={paying || !hasItems || paid < total || needsCustomerForCicilan}
+            className="kasir-cart__pay"
+          >
+            {paying ? "Memproses..." : method === "Cicilan" ? `Buat Cicilan ${installmentTenor} Bln` : "Bayar"}
           </button>
           <p role="status" className="kasir-cart__status">{message}</p>
         </Card>

@@ -15,6 +15,7 @@ export async function GET() {
     { data: sales, error: salesError },
     { data: catalogPrices, error: priceError },
     { data: claims, error: claimsError },
+    { data: installmentPlans, error: instError },
     { data: queueCount },
   ] = await Promise.all([
     auth.supabase
@@ -37,6 +38,11 @@ export async function GET() {
       .select("id, claim_code, source_type, reference_code, item_name, issue, status, resolution_note, created_at")
       .eq("customer_id", auth.user.id)
       .order("created_at", { ascending: false }),
+    auth.supabase
+      .from("installment_plans")
+      .select("*, installment_schedules(*)")
+      .eq("customer_id", auth.user.id)
+      .order("created_at", { ascending: false }),
     auth.supabase.rpc("get_public_queue_count"),
   ]);
 
@@ -44,6 +50,7 @@ export async function GET() {
   if (salesError) return fail(translateDbError(salesError, "Gagal memuat riwayat pembelian."), 500);
   if (priceError) return fail(translateDbError(priceError, "Gagal memuat daftar harga servis."), 500);
   if (claimsError) return fail(translateDbError(claimsError, "Gagal memuat klaim garansi."), 500);
+  if (instError) return fail(translateDbError(instError, "Gagal memuat jadwal cicilan."), 500);
 
   const now = new Date();
   const ticketList = tickets || [];
@@ -173,6 +180,43 @@ export async function GET() {
     }
   }
 
+  const installments = (installmentPlans || []).map((plan) => {
+    const schedules = Array.isArray(plan.installment_schedules)
+      ? [...plan.installment_schedules]
+          .sort((a, b) => Number(a.installment_no) - Number(b.installment_no))
+          .map((s) => ({
+            id: s.id,
+            plan_id: s.plan_id,
+            installment_no: Number(s.installment_no),
+            due_date: s.due_date,
+            amount: Number(s.amount || 0),
+            status: s.status,
+            payment_method: s.payment_method || null,
+            paid_at: s.paid_at || null,
+            note: s.note || "",
+          }))
+      : [];
+    const totalAmount = Number(plan.total_amount || 0);
+    const paidAmount = Number(plan.paid_amount || 0);
+    return {
+      id: plan.id,
+      plan_code: plan.plan_code,
+      source_type: plan.source_type,
+      reference_code: plan.reference_code,
+      item_summary: plan.item_summary || "",
+      total_amount: totalAmount,
+      tenor_months: Number(plan.tenor_months || 3),
+      monthly_amount: Number(plan.monthly_amount || 0),
+      paid_amount: paidAmount,
+      remaining_amount: Math.max(0, totalAmount - paidAmount),
+      paid_count: schedules.filter((s) => s.status === "lunas").length,
+      status: plan.status,
+      next_due_date: schedules.find((s) => s.status !== "lunas")?.due_date || null,
+      created_at: plan.created_at,
+      schedules,
+    };
+  });
+
   return ok({
     profile: {
       id: auth.profile.id,
@@ -189,9 +233,11 @@ export async function GET() {
       activeServices: activeServices.length,
       pendingApproval,
       activeWarranties: activeServiceWarranties + activePurchaseWarranties,
+      activeInstallments: installments.filter((i) => i.status === "aktif").length,
     },
     devices: Array.from(deviceMap.values()),
     history,
     claims: claims || [],
+    installments,
   });
 }

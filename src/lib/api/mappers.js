@@ -112,6 +112,7 @@ export function mapServiceTicketForAdmin(ticket) {
       returnDeliveryMethod: ticket.return_delivery_method || "",
       returnAddress: ticket.return_address || "",
       preferredPaymentMethod: ticket.preferred_payment_method || "",
+      installmentTenor: ticket.installment_tenor ? Number(ticket.installment_tenor) : null,
       customerNote: ticket.customer_note || "",
       times,
       items: items.map((i) => ({ id: i.id, label: i.label, amount: Number(i.amount || 0) })),

@@ -36,6 +36,7 @@ export default function useStore(user) {
   const [services, setServices] = useState([]);
   const [returns, setReturns] = useState([]);
   const [warrantyClaims, setWarrantyClaims] = useState([]);
+  const [installments, setInstallments] = useState([]);
   const [technicians, setTechnicians] = useState(defaultTechnicians);
   const [queueCount, setQueueCount] = useState(0);
   const [customerSummary, setCustomerSummary] = useState(null);
@@ -58,12 +59,13 @@ export default function useStore(user) {
       isStaff ? apiRequest("/api/sales") : apiRequest("/api/customer/summary"),
       canFetchReturns ? apiRequest("/api/returns") : Promise.resolve({ returns: [] }),
       canFetchClaims ? apiRequest("/api/warranty-claims") : Promise.resolve({ claims: [] }),
+      canFetchReturns ? apiRequest("/api/installments") : Promise.resolve({ installments: [] }),
     ];
     return Promise.all(requests);
   }, [isStaff, canFetchReturns, canFetchClaims]);
 
   const applyStoreData = useCallback(
-    ([prodRes, srvRes, thirdRes, retRes, claimRes]) => {
+    ([prodRes, srvRes, thirdRes, retRes, claimRes, instRes]) => {
       setProducts(prodRes.products || []);
       setServices(srvRes.services || []);
       setQueueCount(Number(srvRes.queueCount ?? 0));
@@ -77,12 +79,14 @@ export default function useStore(user) {
         setIncome(normalizeIncome(thirdRes.income));
         setReturns(retRes?.returns || []);
         setWarrantyClaims(claimRes?.claims || []);
+        setInstallments(instRes?.installments || []);
         setCustomerSummary(null);
       } else {
         setCustomerSummary(thirdRes);
         setPendingOrders([]);
         setReturns([]);
         setWarrantyClaims(thirdRes?.claims || []);
+        setInstallments(thirdRes?.installments || []);
         setQueueCount(Number(thirdRes.queueCount ?? srvRes.queueCount ?? 0));
       }
       setLiveTick((n) => n + 1);
@@ -210,8 +214,27 @@ export default function useStore(user) {
         rtClient.realtime.setAuth(tokenRes.accessToken);
 
         const tables = isStaff
-          ? ["products", "sales", "sale_items", "sales_returns", "service_tickets", "service_status_logs", "service_payments", "warranty_claims"]
-          : ["products", "sales", "service_tickets", "service_status_logs", "warranty_claims"];
+          ? [
+              "products",
+              "sales",
+              "sale_items",
+              "sales_returns",
+              "service_tickets",
+              "service_status_logs",
+              "service_payments",
+              "warranty_claims",
+              "installment_plans",
+              "installment_schedules",
+            ]
+          : [
+              "products",
+              "sales",
+              "service_tickets",
+              "service_status_logs",
+              "warranty_claims",
+              "installment_plans",
+              "installment_schedules",
+            ];
 
         channel = rtClient.channel(`nexservice-live-${userId}-${Date.now()}`);
         for (const table of tables) {
@@ -328,13 +351,14 @@ export default function useStore(user) {
     return res;
   };
 
-  const resolveOrder = async (saleId, decision, paymentMethod = undefined, note = "") => {
+  const resolveOrder = async (saleId, decision, paymentMethod = undefined, note = "", installmentTenor = null) => {
     const cleanNote = note?.trim();
     const res = await apiRequest(`/api/orders/${saleId}`, {
       method: "PATCH",
       body: {
         decision,
         ...(paymentMethod ? { payment_method: paymentMethod } : {}),
+        ...(paymentMethod === "Cicilan" && installmentTenor ? { installment_tenor: installmentTenor } : {}),
         ...(cleanNote ? { note: cleanNote } : {}),
       },
     });
@@ -421,6 +445,7 @@ export default function useStore(user) {
     lines = [],
     serviceCodes = [],
     method = "Tunai",
+    installmentTenor = null,
     amountReceived = null,
     customerName = "",
     customerPhone = "",
@@ -429,6 +454,7 @@ export default function useStore(user) {
     let saleRes = null;
     const handoverResults = [];
     const cleanNote = paymentNote?.trim() || "";
+    const tenorVal = method === "Cicilan" ? Number(installmentTenor || 3) : null;
 
     try {
       if (lines.length > 0) {
@@ -442,6 +468,7 @@ export default function useStore(user) {
             variant: l.variant || "Standar",
           })),
           payment_method: method,
+          ...(tenorVal ? { installment_tenor: tenorVal } : {}),
           amount_received:
             isProductOnly && method === "Tunai" && amountReceived !== "" && amountReceived !== null
               ? Number(amountReceived)
@@ -456,7 +483,11 @@ export default function useStore(user) {
       for (const code of serviceCodes) {
         const hRes = await apiRequest(`/api/services/${encodeURIComponent(code)}/handover`, {
           method: "POST",
-          body: { payment_method: method, ...(cleanNote ? { note: cleanNote } : {}) },
+          body: {
+            payment_method: method,
+            ...(tenorVal ? { installment_tenor: tenorVal } : {}),
+            ...(cleanNote ? { note: cleanNote } : {}),
+          },
         });
         handoverResults.push(hRes);
       }
@@ -465,6 +496,15 @@ export default function useStore(user) {
     }
 
     return { sale: saleRes?.sale || null, handovers: handoverResults };
+  };
+
+  const payInstallment = async (scheduleId, paymentMethod = "Tunai", note = "") => {
+    const res = await apiRequest(`/api/installments/${scheduleId}/pay`, {
+      method: "POST",
+      body: { payment_method: paymentMethod, note: note?.trim() || "" },
+    });
+    await silentRefresh();
+    return res;
   };
 
   const createReturn = async (payload) => {
@@ -503,6 +543,9 @@ export default function useStore(user) {
         if (options.returnDeliveryMethod) body.return_delivery_method = options.returnDeliveryMethod;
         if (options.returnAddress !== undefined) body.return_address = options.returnAddress;
         if (options.paymentMethod) body.payment_method = options.paymentMethod;
+        if (options.paymentMethod === "Cicilan" && options.installmentTenor) {
+          body.installment_tenor = Number(options.installmentTenor);
+        }
       }
       const res = await apiRequest("/api/tracking/decision", {
         method: "POST",
@@ -522,6 +565,7 @@ export default function useStore(user) {
     services,
     returns,
     warrantyClaims,
+    installments,
     technicians,
     queueCount,
     customerSummary,
@@ -539,6 +583,7 @@ export default function useStore(user) {
     deleteProduct,
     addSale,
     checkoutKasir,
+    payInstallment,
     createReturn,
     createWarrantyClaim,
     updateWarrantyClaim,

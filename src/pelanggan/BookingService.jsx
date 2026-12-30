@@ -96,6 +96,8 @@ export default function BookingService({ store, user, onTrack, onHome }) {
   const [customerName, setCustomerName] = useState(user?.name || "");
   const [phone, setPhone] = useState(user?.phone || "");
   const [note, setNote] = useState("");
+  const [photoFile, setPhotoFile] = useState(null);
+  const [photoPreview, setPhotoPreview] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [createdCode, setCreatedCode] = useState("");
@@ -170,6 +172,10 @@ export default function BookingService({ store, user, onTrack, onHome }) {
 
     setSubmitting(true);
     try {
+      let uploadedPhotoUrl = "";
+      if (photoFile) {
+        uploadedPhotoUrl = await store.uploadServicePhoto(photoFile);
+      }
       const res = await store.createService({
         customer_name: customerName.trim(),
         customer_phone: phone.trim(),
@@ -183,6 +189,12 @@ export default function BookingService({ store, user, onTrack, onHome }) {
         scheduled_date: schedule || null,
         customer_note: note.trim(),
         estimated_cost: estimateTotal,
+        ...(uploadedPhotoUrl
+          ? {
+              photo_url: uploadedPhotoUrl,
+              photo_note: "Foto kondisi awal diunggah pelanggan saat booking online.",
+            }
+          : {}),
       });
       setCreatedCode(res.code || res.ticket?.code || "SRV");
     } catch (err) {
@@ -289,6 +301,48 @@ export default function BookingService({ store, user, onTrack, onHome }) {
                       className="booking-input"
                     />
                   </label>
+                  <label className="booking-label">
+                    Foto Kondisi Awal Unit (Opsional)
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        if (file.size > 5 * 1024 * 1024) {
+                          setError("Ukuran foto maksimal 5 MB.");
+                          return;
+                        }
+                        setPhotoFile(file);
+                        setPhotoPreview(URL.createObjectURL(file));
+                        setError("");
+                      }}
+                      className="booking-input"
+                    />
+                    <span className="pdetail-order-total__note">
+                      Foto ini otomatis tersinkron ke meja teknisi &amp; halaman Lacak Servis kamu.
+                    </span>
+                  </label>
+                  {photoPreview && (
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+                      <img
+                        src={photoPreview}
+                        alt="Preview kondisi awal unit"
+                        style={{ width: 76, height: 76, objectFit: "cover", borderRadius: 10, border: "1px solid #d5e2ee" }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPhotoFile(null);
+                          setPhotoPreview("");
+                        }}
+                        className="booking-btn booking-btn--ghost"
+                        style={{ padding: "0.4rem 0.75rem", fontSize: "0.85rem" }}
+                      >
+                        Hapus Foto
+                      </button>
+                    </div>
+                  )}
                 </>
               )}
 

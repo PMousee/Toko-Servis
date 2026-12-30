@@ -1,11 +1,11 @@
-import { requireTeknisiOrAdmin } from "../../../../src/lib/api/auth.js";
+import { requireAuth } from "../../../../src/lib/api/auth.js";
 import { fail, ok, translateDbError } from "../../../../src/lib/api/http.js";
 
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_SIZE = 5 * 1024 * 1024; // 5MB
 
 export async function POST(request) {
-  const auth = await requireTeknisiOrAdmin();
+  const auth = await requireAuth();
   if (auth.errorResponse) return auth.errorResponse;
 
   try {

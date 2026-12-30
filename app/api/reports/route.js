@@ -3,8 +3,8 @@ import { fail, formatZodError, ok, parseJson, translateDbError } from "../../../
 import { saveFinancialReportSchema } from "../../../src/lib/api/validators.js";
 
 const ALL_METHODS = ["Tunai", "QRIS", "Transfer", "Cicilan", "E-Wallet", "Kartu Kredit"];
-// Third-party PayLater/Leasing (Cicilan: SPayLater, Yup, Kredivo, Home Credit, EDC 0%) & Kartu Kredit settle to store's bank account
-const DIGITAL_METHODS = new Set(["QRIS", "Transfer", "Cicilan", "E-Wallet", "Kartu Kredit"]);
+// Instant digital/bank settlement methods; Cicilan enters Cash Flow & Cash/Bank as each scheduled installment is paid
+const DIGITAL_METHODS = new Set(["QRIS", "Transfer", "E-Wallet", "Kartu Kredit"]);
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
 
 function getWibPeriodRange(period) {
@@ -35,6 +35,8 @@ export async function GET(request) {
     { data: servicePays, error: pErr },
     { data: returns, error: rErr },
     { data: products, error: prodErr },
+    { data: periodInstallments, error: piErr },
+    { data: allInstallmentPlans, error: ipErr },
     { data: allSales },
     { data: allServicePays },
     { data: allReturns },
@@ -54,8 +56,17 @@ export async function GET(request) {
       .select("id, qty, refund_amount, restock_item, created_at, sale_items(unit_cost, unit_price)")
       .gte("created_at", start.toISOString()),
     auth.supabase.from("products").select("stock, cost_price, price"),
-    auth.supabase.from("sales").select("payment_method, total_amount").eq("payment_status", "paid"),
-    auth.supabase.from("service_payments").select("payment_method, amount"),
+    auth.supabase
+      .from("installment_schedules")
+      .select("id, amount, payment_method, paid_at")
+      .eq("status", "lunas")
+      .gte("paid_at", start.toISOString()),
+    auth.supabase
+      .from("installment_plans")
+      .select("id, sale_id, ticket_id, total_amount, paid_amount, status")
+      .neq("status", "dibatalkan"),
+    auth.supabase.from("sales").select("id, payment_method, total_amount").eq("payment_status", "paid"),
+    auth.supabase.from("service_payments").select("ticket_id, payment_method, amount"),
     auth.supabase.from("sales_returns").select("refund_amount"),
     auth.supabase
       .from("financial_reports")
@@ -68,6 +79,8 @@ export async function GET(request) {
   if (pErr) return fail(translateDbError(pErr, "Gagal memuat laporan servis."), 500);
   if (rErr) return fail(translateDbError(rErr, "Gagal memuat data retur."), 500);
   if (prodErr) return fail(translateDbError(prodErr, "Gagal memuat nilai persediaan."), 500);
+  if (piErr) return fail(translateDbError(piErr, "Gagal memuat pembayaran cicilan."), 500);
+  if (ipErr) return fail(translateDbError(ipErr, "Gagal memuat data piutang cicilan."), 500);
 
   // --- 1. Laba Rugi (Period) ---
   let goods = 0;
@@ -107,6 +120,16 @@ export async function GET(request) {
     else if (pay.payment_method === "Cicilan") creditServiceReceivable += amt;
   }
 
+  // Installment payments collected in period flow into Arus Kas Masuk
+  let installmentTunaiIn = 0;
+  let installmentDigitalIn = 0;
+  for (const inst of periodInstallments || []) {
+    const amt = Number(inst.amount || 0);
+    if (inst.payment_method === "Tunai") installmentTunaiIn += amt;
+    else installmentDigitalIn += amt;
+  }
+  const cashInInstallments = installmentTunaiIn + installmentDigitalIn;
+
   // Reverse COGS for returned items that were restocked back into inventory
   let returnsTotal = 0;
   let restockedCogs = 0;
@@ -127,8 +150,8 @@ export async function GET(request) {
   const netProfit = grossProfit - operational;
 
   // --- 2. Arus Kas (Period) ---
-  const cashInTunai = cashSalesIn + cashServiceIn;
-  const cashInDigital = digitalSalesIn + digitalServiceIn;
+  const cashInTunai = cashSalesIn + cashServiceIn + installmentTunaiIn;
+  const cashInDigital = digitalSalesIn + digitalServiceIn + installmentDigitalIn;
   const totalCashIn = cashInTunai + cashInDigital;
   const totalCashOut = returnsTotal + cogs + operational;
   const netCashFlow = totalCashIn - totalCashOut;
@@ -138,15 +161,38 @@ export async function GET(request) {
     (acc, p) => acc + Number(p.stock || 0) * (Number(p.cost_price || 0) || Math.round(Number(p.price || 0) * 0.75)),
     0,
   );
-  let cumulativeCashBank = 0;
+
+  // Track which sales/tickets have installment plans so we never double-count
+  const plannedSaleIds = new Set();
+  const plannedTicketIds = new Set();
+  let cumulativeInstallmentPaid = 0;
   let cumulativeReceivables = 0;
+  for (const plan of allInstallmentPlans || []) {
+    if (plan.sale_id) plannedSaleIds.add(plan.sale_id);
+    if (plan.ticket_id) plannedTicketIds.add(plan.ticket_id);
+    const totalAmt = Number(plan.total_amount || 0);
+    const paidAmt = Number(plan.paid_amount || 0);
+    cumulativeInstallmentPaid += paidAmt;
+    cumulativeReceivables += Math.max(0, totalAmt - paidAmt);
+  }
+
+  let cumulativeCashBank = cumulativeInstallmentPaid;
   for (const s of allSales || []) {
     const amt = Number(s.total_amount || 0);
-    cumulativeCashBank += amt;
+    if (s.payment_method === "Cicilan") {
+      // Legacy Cicilan sales without a plan count as receivables; planned ones are handled above
+      if (!plannedSaleIds.has(s.id)) cumulativeReceivables += amt;
+    } else {
+      cumulativeCashBank += amt;
+    }
   }
   for (const p of allServicePays || []) {
     const amt = Number(p.amount || 0);
-    cumulativeCashBank += amt;
+    if (p.payment_method === "Cicilan") {
+      if (!plannedTicketIds.has(p.ticket_id)) cumulativeReceivables += amt;
+    } else {
+      cumulativeCashBank += amt;
+    }
   }
   const cumulativeReturns = (allReturns || []).reduce((acc, r) => acc + Number(r.refund_amount || 0), 0);
   const netCashBank = Math.max(0, cumulativeCashBank - cumulativeReturns);
@@ -170,6 +216,7 @@ export async function GET(request) {
     cashFlow: {
       cashInTunai,
       cashInDigital,
+      cashInInstallments,
       creditPending: creditSalesReceivable + creditServiceReceivable,
       totalCashIn,
       cashOutReturns: returnsTotal,

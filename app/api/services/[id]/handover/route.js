@@ -19,6 +19,7 @@ export async function POST(request, { params }) {
   if (!ticket) return fail("Tiket servis tidak ditemukan.", 404);
 
   let paymentMethod = "Tunai";
+  let installmentTenor = null;
   let note = "";
   const contentLength = request.headers.get("content-length");
   if (contentLength && Number(contentLength) > 0) {
@@ -27,6 +28,7 @@ export async function POST(request, { params }) {
     const parsed = handoverServiceSchema.safeParse(body);
     if (!parsed.success) return fail(formatZodError(parsed.error), 400);
     paymentMethod = parsed.data.payment_method;
+    installmentTenor = parsed.data.installment_tenor ?? null;
     note = parsed.data.note || "";
   }
 
@@ -34,6 +36,7 @@ export async function POST(request, { params }) {
     p_ticket_id: ticket.id,
     p_payment_method: paymentMethod,
     p_note: note,
+    p_installment_tenor: paymentMethod === "Cicilan" ? (installmentTenor ?? 3) : null,
   });
 
   if (error) return fail(translateDbError(error, "Gagal memproses serah terima unit."), 400);

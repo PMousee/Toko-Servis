@@ -18,6 +18,8 @@ import {
 const rupiah = (n) => `Rp ${Number(n || 0).toLocaleString("id-ID")}`;
 const WA_NUMBER = process.env.NEXT_PUBLIC_STORE_WHATSAPP || "6289699128498";
 const DELIVERY_METHOD = "Kurir / Kirim";
+const TENOR_OPTIONS = [3, 6, 12];
+const calcMonthly = (total, tenor) => Math.ceil(Number(total || 0) / Number(tenor || 3));
 
 function BuyModal({ store, user, product, variant, qty, onClose }) {
   const [name, setName] = useState(user?.name || "");
@@ -25,14 +27,21 @@ function BuyModal({ store, user, product, variant, qty, onClose }) {
   const [shippingAddress, setShippingAddress] = useState(
     store?.customerSummary?.profile?.address || user?.address || "",
   );
+  const [paymentMethod, setPaymentMethod] = useState("Transfer");
+  const [installmentTenor, setInstallmentTenor] = useState(3);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [order, setOrder] = useState(null);
 
   const total = product.price * qty;
+  const isCicilan = paymentMethod === "Cicilan";
+  const monthlyEstimate = calcMonthly(total, installmentTenor);
 
   const waUrl = (() => {
     const invoiceLabel = order?.invoice_code ? `#${order.invoice_code}` : "-";
+    const payLine = isCicilan
+      ? `- Metode Pembayaran: Cicilan ${installmentTenor} Bulan (${rupiah(monthlyEstimate)}/bulan)`
+      : "- Metode Pembayaran: Transfer / Bayar Penuh";
     const lines = [
       "Halo Customer Service NexService, saya ingin mengonfirmasi pesanan produk berikut:",
       "",
@@ -43,6 +52,7 @@ function BuyModal({ store, user, product, variant, qty, onClose }) {
       `- Jumlah: ${qty} unit`,
       `- Harga Satuan: ${rupiah(product.price)}`,
       `- Subtotal Produk: ${rupiah(total)}`,
+      payLine,
       "- Biaya Pengiriman: Menunggu informasi dari Customer Service",
       `- Estimasi Total: ${rupiah(total)} + Biaya Pengiriman`,
       "",
@@ -75,6 +85,8 @@ function BuyModal({ store, user, product, variant, qty, onClose }) {
         customer_phone: phone.trim(),
         delivery_method: DELIVERY_METHOD,
         shipping_address: shippingAddress.trim(),
+        payment_method: paymentMethod,
+        ...(isCicilan ? { installment_tenor: installmentTenor } : {}),
       });
       setOrder(res.order || { invoice_code: "Tercatat" });
     } catch (err) {
@@ -115,6 +127,11 @@ function BuyModal({ store, user, product, variant, qty, onClose }) {
             <p className="pdetail-done__summary">
               Subtotal produk: <strong>{rupiah(total)}</strong> + Ongkir
             </p>
+            {isCicilan && (
+              <p className="pdetail-done__meta">
+                Cicilan <strong>{installmentTenor} bulan</strong> · {rupiah(monthlyEstimate)}/bulan (jadwal cicilan otomatis muncul di menu <strong>Akun &rarr; Jadwal Cicilan</strong> setelah disetujui kasir).
+              </p>
+            )}
             <p className="pdetail-done__meta">
               Atas nama {name} ({phone}) · {DELIVERY_METHOD} — {shippingAddress.trim()}
             </p>
@@ -172,11 +189,57 @@ function BuyModal({ store, user, product, variant, qty, onClose }) {
                 className="pdetail-order-input"
               />
             </label>
+            <div className="pdetail-order-label">
+              Metode Pembayaran
+              <div className="produk-chips" style={{ marginTop: "0.35rem" }}>
+                {[
+                  ["Transfer", "Bayar Penuh (Transfer)"],
+                  ["Cicilan", "Cicilan (3 / 6 / 12 Bln)"],
+                ].map(([val, label]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => setPaymentMethod(val)}
+                    className={`produk-chip produk-chip--bordered ${paymentMethod === val ? "produk-chip--active" : ""}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {isCicilan && (
+              <div className="pdetail-order-label">
+                Pilih Tenor Cicilan (Otomatis Sinkron Harga)
+                <div className="produk-chips" style={{ marginTop: "0.35rem" }}>
+                  {TENOR_OPTIONS.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => setInstallmentTenor(t)}
+                      className={`produk-chip produk-chip--bordered ${installmentTenor === t ? "produk-chip--active" : ""}`}
+                    >
+                      {t} Bln · {rupiah(calcMonthly(total, t))}/bln
+                    </button>
+                  ))}
+                </div>
+                <span className="pdetail-order-total__note">
+                  Jadwal pencicilan {installmentTenor} bulan otomatis tersinkron di menu Akun kamu setelah kasir menyetujui pesanan.
+                </span>
+              </div>
+            )}
             <div className="pdetail-order-total pdetail-order-total--stacked">
               <div className="pdetail-order-total__row">
                 <span>Subtotal Produk ({qty} unit)</span>
                 <strong>{rupiah(total)}</strong>
               </div>
+              {isCicilan && (
+                <div className="pdetail-order-total__row pdetail-order-total__row--sub">
+                  <span>Cicilan {installmentTenor} Bulan</span>
+                  <strong>{rupiah(monthlyEstimate)} / bulan</strong>
+                </div>
+              )}
               <div className="pdetail-order-total__row pdetail-order-total__row--sub">
                 <span>Biaya Pengiriman (Kurir)</span>
                 <span>Diinfokan via WhatsApp</span>

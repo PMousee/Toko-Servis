@@ -21,6 +21,8 @@ export async function POST(request) {
     p_customer_phone: v.customer_phone,
     p_delivery_method: "Kurir / Kirim",
     p_shipping_address: v.shipping_address,
+    p_payment_method: v.payment_method || "Transfer",
+    p_installment_tenor: v.payment_method === "Cicilan" ? (v.installment_tenor ?? 3) : null,
   });
 
   if (error) return fail(translateDbError(error, "Gagal membuat pesanan produk."), 400);
