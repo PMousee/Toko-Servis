@@ -284,7 +284,7 @@ create table if not exists public.warranty_claims (
   customer_id uuid references public.profiles(id) on delete set null,
   customer_name text not null,
   customer_phone text not null default '',
-  source_type text not null check (source_type in ('produk', 'servis')),
+  source_type text not null check (source_type in ('Produk', 'Servis')),
   reference_code text not null,
   item_name text not null,
   issue text not null,
@@ -302,7 +302,7 @@ create index if not exists warranty_claims_created_at_idx on public.warranty_cla
 
 create table if not exists public.financial_reports (
   id bigint generated always as identity primary key,
-  report_type text not null check (report_type in ('laba_rugi', 'arus_kas', 'neraca')),
+  report_type text not null check (report_type in ('Laba Rugi', 'Arus Kas', 'Neraca')),
   period_label text not null,
   total_income bigint not null default 0,
   total_expense bigint not null default 0,
