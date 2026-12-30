@@ -57,6 +57,10 @@ export async function requireAdmin() {
   return requireRoles(ADMIN_ROLES, "Akses ditolak: khusus Super Admin atau Admin.");
 }
 
+export async function requireSuperAdmin() {
+  return requireRoles(["super_admin"], "Akses ditolak: khusus Super Admin.");
+}
+
 export async function requireKasirOrAdmin() {
   return requireRoles(KASIR_ROLES, "Akses ditolak: khusus Super Admin, Admin, atau Kasir.");
 }

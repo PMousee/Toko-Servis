@@ -63,7 +63,7 @@ export async function GET(request) {
       .gte("paid_at", start.toISOString()),
     auth.supabase
       .from("installment_plans")
-      .select("id, sale_id, ticket_id, total_amount, paid_amount, status")
+      .select("id, sale_id, ticket_id, principal_amount, interest_amount, total_amount, paid_amount, status, created_at")
       .neq("status", "dibatalkan"),
     auth.supabase.from("sales").select("id, payment_method, total_amount").eq("payment_status", "paid"),
     auth.supabase.from("service_payments").select("ticket_id, payment_method, amount"),
@@ -130,6 +130,16 @@ export async function GET(request) {
   }
   const cashInInstallments = installmentTunaiIn + installmentDigitalIn;
 
+  // Installment interest revenue & new installment receivables created in period
+  let interestRevenue = 0;
+  let periodInstallmentTotal = 0;
+  for (const plan of allInstallmentPlans || []) {
+    if (plan.created_at && new Date(plan.created_at) >= start) {
+      interestRevenue += Number(plan.interest_amount || 0);
+      periodInstallmentTotal += Number(plan.total_amount || 0);
+    }
+  }
+
   // Reverse COGS for returned items that were restocked back into inventory
   let returnsTotal = 0;
   let restockedCogs = 0;
@@ -144,7 +154,7 @@ export async function GET(request) {
 
   const cogs = Math.max(0, grossCogs - restockedCogs);
   const netGoods = Math.max(0, goods - returnsTotal);
-  const totalRevenue = netGoods + serviceRevenue;
+  const totalRevenue = netGoods + serviceRevenue + interestRevenue;
   const grossProfit = totalRevenue - cogs;
   const operational = totalRevenue > 0 ? 50000 * opDays : 0;
   const netProfit = grossProfit - operational;
@@ -207,6 +217,7 @@ export async function GET(request) {
       returns: returnsTotal,
       netGoods,
       serviceRevenue,
+      interestRevenue,
       totalRevenue,
       cogs,
       grossProfit,
@@ -217,7 +228,7 @@ export async function GET(request) {
       cashInTunai,
       cashInDigital,
       cashInInstallments,
-      creditPending: creditSalesReceivable + creditServiceReceivable,
+      creditPending: periodInstallmentTotal > 0 ? periodInstallmentTotal : creditSalesReceivable + creditServiceReceivable,
       totalCashIn,
       cashOutReturns: returnsTotal,
       cashOutCogs: cogs,

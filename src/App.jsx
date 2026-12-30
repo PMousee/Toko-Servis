@@ -112,6 +112,7 @@ export default function App({ store, user, onLogout }) {
           <div hidden={activePage !== "Pelanggan"}>
             <Pelanggan
               onMenuClick={() => setMenuOpen(true)}
+              canDelete={user?.role === "super_admin"}
               liveTick={store.liveTick}
               prefillAccountCustomer={prefillAccountCustomer}
               onClearPrefill={() => setPrefillAccountCustomer(null)}

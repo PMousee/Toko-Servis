@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, Eye, EyeOff, Menu, MessageSquareText, RefreshCw, UserPlus, X } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, Menu, MessageSquareText, RefreshCw, Trash2, UserPlus, X } from "lucide-react";
 import { apiRequest } from "../lib/api/client.js";
 import { STATUS_LABELS } from "../lib/api/mappers.js";
 
@@ -220,6 +220,7 @@ function CreateAccountModal({ customer, onClose, onCreated }) {
               />
             </label>
             {error && <p role="alert" className="modal-form__error">{error}</p>}
+      {notice && <p role="status" className="service-dialog__status">{notice}</p>}
             <button type="submit" disabled={saving} className="btn-cyan">
               {saving ? "Membuat Akun & Mengintegrasikan..." : "Buatkan Akun & Integrasikan Servis"}
             </button>
@@ -342,6 +343,7 @@ function CustomerHistoryModal({ customer, onClose, onCreateAccount }) {
 
 export default function Pelanggan({
   onMenuClick,
+  canDelete = false,
   liveTick = 0,
   prefillAccountCustomer = null,
   onClearPrefill,
@@ -352,6 +354,8 @@ export default function Pelanggan({
   const [accountFilter, setAccountFilter] = useState("all"); // "all" | "registered" | "offline"
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [deletingId, setDeletingId] = useState(null);
   const [selected, setSelected] = useState(null);
   const [creatingFor, setCreatingFor] = useState(null);
 
@@ -402,6 +406,31 @@ export default function Pelanggan({
     onClearPrefill?.();
   };
 
+  const handleDeleteCustomer = async (c) => {
+    if (!canDelete || deletingId) return;
+    const label = c.full_name || c.email || c.phone || "pelanggan ini";
+    const confirmed = window.confirm(
+      `Hapus permanen data pelanggan "${label}" beserta seluruh riwayat servis, transaksi, cicilan, dan klaim garansinya?`,
+    );
+    if (!confirmed) return;
+    setDeletingId(c.id);
+    setError("");
+    setNotice("");
+    try {
+      const res = await apiRequest("/api/customers", {
+        method: "DELETE",
+        body: { id: c.id, phone: c.phone || "", full_name: c.full_name || "" },
+      });
+      setNotice(res?.message || `Data pelanggan ${label} berhasil dihapus.`);
+      setCustomers((prev) => prev.filter((item) => item.id !== c.id));
+      await onAccountCreated?.();
+    } catch (err) {
+      setError(err.message || "Gagal menghapus data pelanggan.");
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   return (
     <div className="page-container">
       <header className="page-header">
@@ -446,6 +475,7 @@ export default function Pelanggan({
       </div>
 
       {error && <p role="alert" className="modal-form__error">{error}</p>}
+      {notice && <p role="status" className="service-dialog__status">{notice}</p>}
 
       <ul className="stock-list">
         {shown.map((c) => (
@@ -471,6 +501,17 @@ export default function Pelanggan({
                     className="btn-outline-sm btn-outline-sm--accent"
                   >
                     <UserPlus size={14} /> Buatkan Akun
+                  </button>
+                )}
+                {canDelete && (
+                  <button
+                    type="button"
+                    disabled={deletingId === c.id}
+                    onClick={() => handleDeleteCustomer(c)}
+                    className="btn-outline-sm"
+                    style={{ color: "#dc2626", borderColor: "rgba(220,38,38,0.35)" }}
+                  >
+                    <Trash2 size={14} /> {deletingId === c.id ? "Menghapus..." : "Hapus"}
                   </button>
                 )}
               </div>

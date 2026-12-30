@@ -1,4 +1,4 @@
-import { requireAdmin } from "../../../src/lib/api/auth.js";
+import { requireAdmin, requireSuperAdmin } from "../../../src/lib/api/auth.js";
 import { fail, formatZodError, ok, parseJson, translateDbError } from "../../../src/lib/api/http.js";
 import { createWalkinCustomerAccountSchema } from "../../../src/lib/api/validators.js";
 
@@ -249,4 +249,32 @@ export async function POST(request) {
       : `Akun berhasil dibuat untuk ${v.full_name}.`;
 
   return ok({ customer: data, message: msg }, 201);
+}
+
+export async function DELETE(request) {
+  const auth = await requireSuperAdmin();
+  if (auth.errorResponse) return auth.errorResponse;
+
+  const { data: body, error: jsonError } = await parseJson(request);
+  if (jsonError) return fail(jsonError, 400);
+
+  const rawId = typeof body?.id === "string" ? body.id.trim() : "";
+  const isRegistered = Boolean(rawId && !rawId.startsWith("offline:"));
+  const phone = typeof body?.phone === "string" ? body.phone.trim() : "";
+  const name = typeof body?.full_name === "string" ? body.full_name.trim() : "";
+
+  const { data, error } = await auth.supabase.rpc("delete_customer_data", {
+    p_customer_id: isRegistered ? rawId : null,
+    p_phone: phone,
+    p_name: name,
+  });
+
+  if (error) {
+    return fail(translateDbError(error, "Gagal menghapus data pelanggan."), 400);
+  }
+
+  return ok({
+    deleted: data,
+    message: `Data pelanggan ${data?.customer_name || name || ""} berhasil dihapus.`,
+  });
 }

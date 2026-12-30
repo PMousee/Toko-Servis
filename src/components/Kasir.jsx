@@ -2,19 +2,19 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Menu, Minus, Plus, RotateCcw, X } from "lucide-react";
 import Card from "./Card.jsx";
 import { categories, payMethods } from "../data.js";
+import { calcInstallmentQuote, INSTALLMENT_TENORS } from "../lib/installments.js";
 
 const rupiah = (n) => `RP ${Number(n || 0).toLocaleString("id-ID")}`;
 const chip = (active) => `chip-btn ${active ? "chip-btn--active" : ""}`;
 const DATE_FMT = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const DUE_FMT = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" });
-const TENOR_OPTIONS = [3, 6, 12];
 const INSTALLMENT_PAY_METHODS = ["Tunai", "Transfer", "QRIS", "E-Wallet", "Kartu Kredit"];
-const calcMonthly = (total, tenor) => Math.ceil(Number(total || 0) / Number(tenor || 3));
 
 function buildPaymentNote(method, tenor, refText) {
   const ref = String(refText || "").trim();
   if (method === "Cicilan") {
-    return `Cicilan ${Number(tenor || 3)} bulan`;
+    const q = calcInstallmentQuote(0, tenor);
+    return `Cicilan ${q.months} bulan (Bunga ${q.rate}%)`;
   }
   if (method === "Kartu Kredit") {
     return ref ? `EDC Ref ${ref}` : "";
@@ -391,12 +391,12 @@ export default function Kasir({
       if (res?.sale?.invoice_code) parts.push(`Produk (${res.sale.invoice_code})`);
       if (codes.length > 0) parts.push(`Servis ${codes.join(", ")}`);
       const changeText = method === "Tunai" ? ` Kembalian ${rupiah(paid - total)}.` : "";
-      const cicilanText =
-        method === "Cicilan"
-          ? ` (${installmentTenor} bln · ${rupiah(calcMonthly(total, installmentTenor))}/bln — jadwal angsuran otomatis tersinkron)`
-          : paymentNote
-            ? ` (${paymentNote})`
-            : "";
+      const cicilanQuote = method === "Cicilan" ? calcInstallmentQuote(total, installmentTenor) : null;
+      const cicilanText = cicilanQuote
+        ? ` (${cicilanQuote.months} bln · Bunga ${cicilanQuote.rate}% · ${rupiah(cicilanQuote.monthlyAmount)}/bln — Total ${rupiah(cicilanQuote.totalWithInterest)})`
+        : paymentNote
+          ? ` (${paymentNote})`
+          : "";
       setMessage(`Pembayaran ${method}${cicilanText} untuk ${parts.join(" & ")} tercatat.${changeText}`);
       setCart({});
       setSelectedServiceCodes([]);
@@ -528,10 +528,13 @@ export default function Kasir({
                     <p className="kasir-product__name">{plan.item_summary || `Cicilan #${plan.reference_code}`}</p>
                     <p className="kasir-product__spec">
                       {plan.customer_name}{plan.customer_phone ? ` · ${plan.customer_phone}` : ""} · Tenor {plan.tenor_months} Bulan
+                      {plan.interest_rate > 0 ? ` (Bunga ${plan.interest_rate}%)` : ""}
                     </p>
                     <p className="kasir-product__price">
                       Sisa {rupiah(plan.remaining_amount)}
                       <span className="kasir-order-card__time">
+                        {" "}· Pokok {rupiah(plan.principal_amount)}
+                        {plan.interest_amount > 0 ? ` + Bunga ${rupiah(plan.interest_amount)}` : ""}
                         {" "}· Total {rupiah(plan.total_amount)} (Terbayar {rupiah(plan.paid_amount)})
                       </span>
                     </p>
@@ -649,20 +652,21 @@ export default function Kasir({
                       </label>
                       {activeMethod === "Cicilan" && (
                         <div className="kasir-order-card__method">
-                          <span>Tenor Cicilan (Otomatis Sinkron Harga)</span>
+                          <span>Tenor Cicilan (Otomatis Sinkron Harga + Bunga)</span>
                           <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap", marginTop: "0.25rem" }}>
-                            {TENOR_OPTIONS.map((t) => {
-                              const picked = (orderTenors[o.id] || o.installment_tenor || 3) === t;
+                            {INSTALLMENT_TENORS.map(({ months, rate }) => {
+                              const picked = (orderTenors[o.id] || o.installment_tenor || 3) === months;
+                              const qOrder = calcInstallmentQuote(o.total_amount, months);
                               return (
                                 <button
-                                  key={t}
+                                  key={months}
                                   type="button"
                                   disabled={busy}
-                                  onClick={() => setOrderTenors((prev) => ({ ...prev, [o.id]: t }))}
+                                  onClick={() => setOrderTenors((prev) => ({ ...prev, [o.id]: months }))}
                                   className={chip(picked)}
                                   style={{ fontSize: "0.78rem", padding: "0.3rem 0.55rem" }}
                                 >
-                                  {t} Bln ({rupiah(calcMonthly(o.total_amount, t))}/bln)
+                                  {months} Bln ({rate}%) · {rupiah(qOrder.monthlyAmount)}/bln
                                 </button>
                               );
                             })}
@@ -913,31 +917,34 @@ export default function Kasir({
               />
             </label>
           )}
-          {method === "Cicilan" && (
-            <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
-              <span className="kasir-cart__received" style={{ marginBottom: 0 }}>
-                Pilih Tenor Cicilan (Sinkron Harga)
-              </span>
-              <div className="kasir-cart__methods">
-                {TENOR_OPTIONS.map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    disabled={paying}
-                    onClick={() => setInstallmentTenor(t)}
-                    className={chip(installmentTenor === t)}
-                  >
-                    {t} Bulan
-                  </button>
-                ))}
+          {method === "Cicilan" && (() => {
+            const qCart = calcInstallmentQuote(total, installmentTenor);
+            return (
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
+                <span className="kasir-cart__received" style={{ marginBottom: 0 }}>
+                  Pilih Tenor Cicilan (Sinkron Harga + Bunga)
+                </span>
+                <div className="kasir-cart__methods">
+                  {INSTALLMENT_TENORS.map(({ months, rate }) => (
+                    <button
+                      key={months}
+                      type="button"
+                      disabled={paying}
+                      onClick={() => setInstallmentTenor(months)}
+                      className={chip(installmentTenor === months)}
+                    >
+                      {months} Bln ({rate}%)
+                    </button>
+                  ))}
+                </div>
+                {total > 0 && (
+                  <p className="modal-form__hint" style={{ color: "var(--color-white)", opacity: 0.92 }}>
+                    Pokok {rupiah(qCart.principal)} + Bunga {qCart.rate}% ({rupiah(qCart.interestAmount)}) = <strong>{rupiah(qCart.totalWithInterest)}</strong> · Angsuran <strong>{rupiah(qCart.monthlyAmount)} / bln</strong> × {qCart.months} bulan.
+                  </p>
+                )}
               </div>
-              {total > 0 && (
-                <p className="modal-form__hint" style={{ color: "var(--color-white)", opacity: 0.92 }}>
-                  Angsuran: <strong>{rupiah(calcMonthly(total, installmentTenor))} / bln</strong> × {installmentTenor} bulan (Total {rupiah(total)}). Jadwal cicilan otomatis tersinkron ke Pelanggan &amp; Laporan Piutang.
-                </p>
-              )}
-            </div>
-          )}
+            );
+          })()}
           {method === "Kartu Kredit" && (
             <>
               <label className="kasir-cart__received">

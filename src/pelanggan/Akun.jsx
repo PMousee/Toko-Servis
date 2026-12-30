@@ -320,10 +320,13 @@ function AkunDashboard({ store, user, onLogout, onTrack, onBook }) {
                       <div>
                         <p className="akundash-tx__id">
                           #{plan.plan_code} · {plan.source_type} #{plan.reference_code} · Tenor {plan.tenor_months} Bulan
+                          {plan.interest_rate > 0 ? ` (Bunga ${plan.interest_rate}%)` : ""}
                         </p>
                         <h3 className="akundash-tx__title">{plan.item_summary || `Cicilan #${plan.reference_code}`}</h3>
                         <p className="akundash-tx__meta">
-                          Total {rupiah(plan.total_amount)} · Terbayar {rupiah(plan.paid_amount)} ({plan.paid_count}/{plan.tenor_months} bln) · Sisa <strong>{rupiah(plan.remaining_amount)}</strong>
+                          Pokok {rupiah(plan.principal_amount)}
+                          {plan.interest_amount > 0 ? ` + Bunga ${rupiah(plan.interest_amount)}` : ""}
+                          {" "}· Total {rupiah(plan.total_amount)} · Terbayar {rupiah(plan.paid_amount)} ({plan.paid_count}/{plan.tenor_months} bln) · Sisa <strong>{rupiah(plan.remaining_amount)}</strong>
                         </p>
                       </div>
                       <span className={`akundash-badge akundash-badge--${plan.status === "lunas" ? "done" : "approval"}`}>

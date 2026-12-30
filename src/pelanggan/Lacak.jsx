@@ -12,6 +12,7 @@ import {
   Truck,
 } from "lucide-react";
 import { formatTimeId, STATUS_LABELS, STATUS_TO_STEP } from "../lib/api/mappers.js";
+import { calcInstallmentQuote, INSTALLMENT_TENORS } from "../lib/installments.js";
 
 const rupiah = (n) => `Rp ${Number(n || 0).toLocaleString("id-ID")}`;
 const WA_NUMBER = process.env.NEXT_PUBLIC_STORE_WHATSAPP || "6289699128498";
@@ -39,8 +40,6 @@ const RETURN_DELIVERY_OPTIONS = [
 
 const SHIPPING_DELIVERIES = new Set(["Antar Kurir NexService", "Kirim via Ekspedisi"]);
 const WA_PAYMENT_METHODS = new Set(["Transfer", "QRIS", "Cicilan"]);
-const TENOR_OPTIONS = [3, 6, 12];
-const calcMonthly = (total, tenor) => Math.ceil(Number(total || 0) / Number(tenor || 3));
 
 function getPaymentOptions(deliveryMethod) {
   if (deliveryMethod === "Kirim via Ekspedisi") {
@@ -83,10 +82,10 @@ function getDefaultPaymentMethod(deliveryMethod, savedPayment) {
 
 function buildServiceWaUrl(ticket, { customerName, customerPhone, delivery, address, paymentMethod, installmentTenor }) {
   const workLabel = ticket.diagnosisWork || ticket.complaint || "-";
-  const payLabel =
-    paymentMethod === "Cicilan" && installmentTenor
-      ? `Cicilan ${installmentTenor} Bulan (${rupiah(calcMonthly(ticket.total, installmentTenor))}/bulan)`
-      : paymentMethod;
+  const qSvc = paymentMethod === "Cicilan" && installmentTenor ? calcInstallmentQuote(ticket.total, installmentTenor) : null;
+  const payLabel = qSvc
+    ? `Cicilan ${qSvc.months} Bulan (Bunga ${qSvc.rate}% · Total ${rupiah(qSvc.totalWithInterest)} · ${rupiah(qSvc.monthlyAmount)}/bulan)`
+    : paymentMethod;
   const lines = [
     "Halo Customer Service NexService, saya telah menyetujui biaya servis dan ingin konfirmasi ongkir serta pembayaran berikut:",
     "",
@@ -667,29 +666,35 @@ export default function Lacak({ store, user, initialQuery = "" }) {
                     </div>
                   </div>
 
-                  {paymentMethod === "Cicilan" && current.total > 0 && (
-                    <div className="lacak-approval-section">
-                      <span className="pdetail-order-label">Pilih Tenor Cicilan (Otomatis Sinkron Biaya)</span>
-                      <div className="produk-chips">
-                        {TENOR_OPTIONS.map((t) => (
-                          <button
-                            key={t}
-                            type="button"
-                            disabled={deciding}
-                            onClick={() => setInstallmentTenor(t)}
-                            className={`produk-chip produk-chip--bordered ${
-                              installmentTenor === t ? "produk-chip--active" : ""
-                            }`}
-                          >
-                            {t} Bln · {rupiah(calcMonthly(current.total, t))}/bln
-                          </button>
-                        ))}
+                  {paymentMethod === "Cicilan" && current.total > 0 && (() => {
+                    const qCur = calcInstallmentQuote(current.total, installmentTenor);
+                    return (
+                      <div className="lacak-approval-section">
+                        <span className="pdetail-order-label">Pilih Tenor Cicilan (Otomatis Sinkron Biaya + Bunga)</span>
+                        <div className="produk-chips">
+                          {INSTALLMENT_TENORS.map(({ months, rate }) => {
+                            const qOpt = calcInstallmentQuote(current.total, months);
+                            return (
+                              <button
+                                key={months}
+                                type="button"
+                                disabled={deciding}
+                                onClick={() => setInstallmentTenor(months)}
+                                className={`produk-chip produk-chip--bordered ${
+                                  installmentTenor === months ? "produk-chip--active" : ""
+                                }`}
+                              >
+                                {months} Bln ({rate}%) · {rupiah(qOpt.monthlyAmount)}/bln
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <p className="pdetail-order-total__note">
+                          Pokok {rupiah(qCur.principal)} + Bunga {qCur.rate}% ({rupiah(qCur.interestAmount)}) = {rupiah(qCur.totalWithInterest)} ({rupiah(qCur.monthlyAmount)}/bulan × {qCur.months} bln). Jadwal cicilan otomatis muncul di menu Akun &rarr; Jadwal Cicilan saat serah terima di kasir.
+                        </p>
                       </div>
-                      <p className="pdetail-order-total__note">
-                        Jadwal cicilan {installmentTenor} bulan ({rupiah(calcMonthly(current.total, installmentTenor))}/bulan) akan otomatis muncul di menu Akun &rarr; Jadwal Cicilan saat serah terima di kasir.
-                      </p>
-                    </div>
-                  )}
+                    );
+                  })()}
 
                   {isShippingSelected && (
                     <div className="pdetail-order-total pdetail-order-total--stacked">
@@ -769,7 +774,10 @@ export default function Lacak({ store, user, initialQuery = "" }) {
                       <strong>
                         {current.preferredPaymentMethod}
                         {current.preferredPaymentMethod === "Cicilan" && current.installmentTenor
-                          ? ` ${current.installmentTenor} Bln (${rupiah(calcMonthly(current.total, current.installmentTenor))}/bln)`
+                          ? (() => {
+                              const qs = calcInstallmentQuote(current.total, current.installmentTenor);
+                              return ` ${qs.months} Bln (Bunga ${qs.rate}% · ${rupiah(qs.monthlyAmount)}/bln)`;
+                            })()
                           : ""}
                       </strong>
                     </div>

@@ -65,7 +65,8 @@ export default function Laporan({ store, onMenuClick }) {
   const returns = report?.summary?.returns ?? 0;
   const netGoods = report?.summary?.netGoods ?? Math.max(0, goods - returns);
   const service = report?.summary?.serviceRevenue ?? fallbackService;
-  const totalRevenue = report?.summary?.totalRevenue ?? netGoods + service;
+  const interestRevenue = report?.summary?.interestRevenue ?? 0;
+  const totalRevenue = report?.summary?.totalRevenue ?? netGoods + service + interestRevenue;
   const cost = report?.summary?.cogs ?? fallbackCost;
   const grossProfit = report?.summary?.grossProfit ?? totalRevenue - cost;
   const operational = report?.summary?.operational ?? fallbackOperational;
@@ -98,6 +99,7 @@ export default function Laporan({ store, onMenuClick }) {
     ["Pengembalian Barang / Retur", -returns],
     ["Penjualan Produk (Neto)", netGoods],
     ["Pendapatan Service", service],
+    ...(interestRevenue > 0 ? [["Pendapatan Bunga Cicilan (6% / 8% / 10%)", interestRevenue]] : []),
     ["Total Pendapatan", totalRevenue],
     ["Harga Pokok Dan SparePart", -cost],
     ["Laba Kotor", grossProfit],
