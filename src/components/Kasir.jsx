@@ -375,7 +375,15 @@ export default function Kasir({
                       <p className="kasir-product__spec">
                         {o.customer_name}{o.customer_phone ? ` · ${o.customer_phone}` : ""} · {o.delivery_method}
                       </p>
-                      <p className="kasir-product__price">{rupiah(o.total_amount)}</p>
+                      {o.shipping_address && (
+                        <p className="kasir-order-card__time">Alamat: {o.shipping_address}</p>
+                      )}
+                      <p className="kasir-product__price">
+                        {rupiah(o.total_amount)}
+                        {o.delivery_method === "Kurir / Kirim" && (
+                          <span className="kasir-order-card__time"> (+ Ongkir via WA)</span>
+                        )}
+                      </p>
                       <label className="kasir-order-card__method">
                         <span>Metode Bayar</span>
                         <select

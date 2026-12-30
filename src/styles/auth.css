@@ -1984,6 +1984,37 @@
   font-size: 0.9rem;
 }
 
+.pdetail-order-total--stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.45rem;
+}
+
+.pdetail-order-total__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.pdetail-order-total__row--sub {
+  font-size: 0.825rem;
+  color: #4b5563;
+}
+
+.pdetail-order-total__row--est {
+  border-top: 1px dashed #c7d2fe;
+  padding-top: 0.45rem;
+  font-weight: 600;
+}
+
+.pdetail-order-total__note {
+  margin-top: 0.15rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: #4b5563;
+}
+
 .pdetail-order-total strong {
   font-family: var(--font-mulish);
   font-size: 1.15rem;

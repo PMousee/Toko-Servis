@@ -222,6 +222,7 @@ create table if not exists public.sales (
   customer_phone text not null default '',
   channel public.sale_channel not null default 'kasir',
   delivery_method text not null default 'Ambil di Toko',
+  shipping_address text not null default '',
   payment_method public.payment_method not null default 'Tunai',
   payment_status public.payment_status not null default 'paid',
   total_amount bigint not null check (total_amount >= 0),
@@ -1120,7 +1121,8 @@ create or replace function public.create_online_order(
   p_variant text,
   p_customer_name text,
   p_customer_phone text,
-  p_delivery_method text default 'Ambil di Toko'
+  p_delivery_method text default 'Ambil di Toko',
+  p_shipping_address text default ''
 )
 returns jsonb
 language plpgsql
@@ -1133,11 +1135,16 @@ declare
   v_total bigint;
   v_new_stock integer;
   v_sale public.sales%rowtype;
+  v_delivery text := coalesce(nullif(trim(p_delivery_method), ''), 'Ambil di Toko');
+  v_address text := trim(coalesce(p_shipping_address, ''));
 begin
   if v_uid is null then raise exception 'Silakan login terlebih dahulu.'; end if;
   if p_qty is null or p_qty <= 0 then raise exception 'Jumlah pesanan harus minimal 1.'; end if;
   if trim(coalesce(p_customer_name, '')) = '' or trim(coalesce(p_customer_phone, '')) = '' then
     raise exception 'Nama lengkap dan nomor WhatsApp wajib diisi.';
+  end if;
+  if v_delivery = 'Kurir / Kirim' and length(v_address) < 5 then
+    raise exception 'Alamat pengiriman wajib diisi untuk pengiriman via kurir.';
   end if;
 
   select * into v_product from public.products where id = p_product_id for update;
@@ -1149,12 +1156,17 @@ begin
 
   update public.products set stock = v_new_stock, sold_count = sold_count + p_qty, updated_at = now() where id = v_product.id;
 
+  if v_address <> '' then
+    update public.profiles set address = v_address, updated_at = now()
+    where id = v_uid and coalesce(address, '') = '';
+  end if;
+
   insert into public.sales (
-    customer_id, customer_name, customer_phone, channel, delivery_method, payment_method, payment_status,
+    customer_id, customer_name, customer_phone, channel, delivery_method, shipping_address, payment_method, payment_status,
     total_amount, amount_received, change_amount, warranty_until, created_by
   ) values (
     v_uid, trim(p_customer_name), trim(p_customer_phone), 'online',
-    coalesce(nullif(trim(p_delivery_method), ''), 'Ambil di Toko'), 'Transfer', 'pending',
+    v_delivery, v_address, 'Transfer', 'pending',
     v_total, 0, 0,
     case when v_product.warranty_months > 0 then now() + make_interval(months => v_product.warranty_months) else null end,
     v_uid
@@ -1175,13 +1187,14 @@ begin
   return jsonb_build_object(
     'id', v_sale.id, 'invoice_code', v_sale.invoice_code, 'product_name', v_product.name,
     'variant', coalesce(nullif(trim(p_variant), ''), 'Standar'), 'qty', p_qty, 'total_amount', v_total,
-    'delivery_method', v_sale.delivery_method, 'payment_status', v_sale.payment_status, 'created_at', v_sale.created_at
+    'delivery_method', v_sale.delivery_method, 'shipping_address', v_sale.shipping_address,
+    'payment_status', v_sale.payment_status, 'created_at', v_sale.created_at
   );
 end;
 $$;
 
-revoke execute on function public.create_online_order(bigint, integer, text, text, text, text) from public, anon;
-grant execute on function public.create_online_order(bigint, integer, text, text, text, text) to authenticated;
+revoke execute on function public.create_online_order(bigint, integer, text, text, text, text, text) from public, anon;
+grant execute on function public.create_online_order(bigint, integer, text, text, text, text, text) to authenticated;
 
 create or replace function public.handover_service_ticket(
   p_ticket_id bigint,

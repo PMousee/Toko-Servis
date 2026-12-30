@@ -153,14 +153,23 @@ export const createPosSaleSchema = z.object({
   customer_phone: z.string().trim().max(30).optional().default(""),
 });
 
-export const createOnlineOrderSchema = z.object({
-  product_id: z.coerce.number().int().positive("Produk tidak valid."),
-  qty: z.coerce.number().int().positive("Jumlah minimal 1 unit."),
-  variant: z.string().trim().max(80).optional().default("Standar"),
-  customer_name: z.string().trim().min(2, "Nama lengkap wajib diisi.").max(120),
-  customer_phone: z.string().trim().min(8, "Nomor WhatsApp minimal 8 digit.").max(30),
-  delivery_method: z.string().trim().min(2).max(100).optional().default("Ambil di Toko"),
-});
+export const createOnlineOrderSchema = z
+  .object({
+    product_id: z.coerce.number().int().positive("Produk tidak valid."),
+    qty: z.coerce.number().int().positive("Jumlah minimal 1 unit."),
+    variant: z.string().trim().max(80).optional().default("Standar"),
+    customer_name: z.string().trim().min(2, "Nama lengkap wajib diisi.").max(120),
+    customer_phone: z.string().trim().min(8, "Nomor WhatsApp minimal 8 digit.").max(30),
+    delivery_method: z.string().trim().min(2).max(100).optional().default("Ambil di Toko"),
+    shipping_address: z.string().trim().max(500).optional().default(""),
+  })
+  .refine(
+    (data) => data.delivery_method !== "Kurir / Kirim" || data.shipping_address.length >= 5,
+    {
+      message: "Alamat pengiriman wajib diisi lengkap untuk pengiriman via kurir.",
+      path: ["shipping_address"],
+    },
+  );
 
 export const resolveOnlineOrderSchema = z.object({
   decision: z.enum(["approve", "reject"]),

@@ -22,11 +22,15 @@ function BuyModal({ store, user, product, variant, qty, onClose }) {
   const [name, setName] = useState(user?.name || "");
   const [phone, setPhone] = useState(user?.phone || "");
   const [method, setMethod] = useState("Ambil di Toko");
+  const [shippingAddress, setShippingAddress] = useState(
+    store?.customerSummary?.profile?.address || user?.address || "",
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [order, setOrder] = useState(null);
 
   const total = product.price * qty;
+  const isCourier = method === "Kurir / Kirim";
 
   const waUrl = (() => {
     const invoiceLabel = order?.invoice_code ? `#${order.invoice_code}` : "-";
@@ -39,14 +43,23 @@ function BuyModal({ store, user, product, variant, qty, onClose }) {
       `- Varian: ${variant}`,
       `- Jumlah: ${qty} unit`,
       `- Harga Satuan: ${rupiah(product.price)}`,
-      `- Total Harga: ${rupiah(total)}`,
+      ...(isCourier
+        ? [
+            `- Subtotal Produk: ${rupiah(total)}`,
+            "- Biaya Pengiriman: Menunggu informasi dari Customer Service",
+            `- Estimasi Total: ${rupiah(total)} + Biaya Pengiriman`,
+          ]
+        : [`- Total Harga: ${rupiah(total)}`]),
       "",
       "*Identitas Pembeli*",
       `- Nama Lengkap: ${name.trim()}`,
       `- Nomor WhatsApp: ${phone.trim()}`,
       `- Pengambilan / Pengiriman: ${method}`,
+      ...(isCourier ? [`- Alamat Pengiriman: ${shippingAddress.trim()}`] : []),
       "",
-      "Mohon bantuannya untuk konfirmasi pesanan saya di kasir. Terima kasih!",
+      isCourier
+        ? "Mohon informasi biaya pengiriman serta konfirmasi pesanan saya di kasir. Terima kasih!"
+        : "Mohon bantuannya untuk konfirmasi pesanan saya di kasir. Terima kasih!",
     ];
     return `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(lines.join("\n"))}`;
   })();
@@ -55,6 +68,10 @@ function BuyModal({ store, user, product, variant, qty, onClose }) {
     e.preventDefault();
     if (submitting) return;
     setError("");
+    if (isCourier && shippingAddress.trim().length < 5) {
+      setError("Mohon isi alamat pengiriman lengkap terlebih dahulu.");
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await store.createOrder({
@@ -64,6 +81,7 @@ function BuyModal({ store, user, product, variant, qty, onClose }) {
         customer_name: name.trim(),
         customer_phone: phone.trim(),
         delivery_method: method,
+        shipping_address: isCourier ? shippingAddress.trim() : "",
       });
       setOrder(res.order || { invoice_code: "Tercatat" });
     } catch (err) {
@@ -102,11 +120,25 @@ function BuyModal({ store, user, product, variant, qty, onClose }) {
           <div className="pdetail-done">
             <CheckCircle2 className="pdetail-done__icon" />
             <p className="pdetail-done__summary">
-              Total pesanan: <strong>{rupiah(total)}</strong>
+              {isCourier ? (
+                <>
+                  Subtotal produk: <strong>{rupiah(total)}</strong> + Ongkir
+                </>
+              ) : (
+                <>
+                  Total pesanan: <strong>{rupiah(total)}</strong>
+                </>
+              )}
             </p>
             <p className="pdetail-done__meta">
               Atas nama {name} ({phone}) · {method}
+              {isCourier && shippingAddress.trim() ? ` — ${shippingAddress.trim()}` : ""}
             </p>
+            {isCourier && (
+              <p className="pdetail-done__meta">
+                Biaya pengiriman akan diinformasikan langsung oleh Customer Service via WhatsApp.
+              </p>
+            )}
             <a
               href={waUrl}
               target="_blank"
@@ -151,7 +183,10 @@ function BuyModal({ store, user, product, variant, qty, onClose }) {
                     key={opt}
                     type="button"
                     disabled={submitting}
-                    onClick={() => setMethod(opt)}
+                    onClick={() => {
+                      setMethod(opt);
+                      setError("");
+                    }}
                     className={`produk-chip produk-chip--bordered ${method === opt ? "produk-chip--active" : ""}`}
                   >
                     {opt}
@@ -159,9 +194,43 @@ function BuyModal({ store, user, product, variant, qty, onClose }) {
                 ))}
               </div>
             </div>
-            <div className="pdetail-order-total">
-              <span>Total Harga ({qty} unit)</span>
-              <strong>{rupiah(total)}</strong>
+            {isCourier && (
+              <label className="pdetail-order-label">
+                Alamat Pengiriman Lengkap
+                <textarea
+                  required
+                  rows={2}
+                  disabled={submitting}
+                  value={shippingAddress}
+                  onChange={(e) => {
+                    setShippingAddress(e.target.value);
+                    setError("");
+                  }}
+                  placeholder="Jalan, nomor rumah, RT/RW, kecamatan, patokan..."
+                  className="pdetail-order-input"
+                />
+              </label>
+            )}
+            <div className="pdetail-order-total pdetail-order-total--stacked">
+              <div className="pdetail-order-total__row">
+                <span>{isCourier ? `Subtotal Produk (${qty} unit)` : `Total Harga (${qty} unit)`}</span>
+                <strong>{rupiah(total)}</strong>
+              </div>
+              {isCourier && (
+                <>
+                  <div className="pdetail-order-total__row pdetail-order-total__row--sub">
+                    <span>Biaya Pengiriman</span>
+                    <span>Diinfokan via WhatsApp</span>
+                  </div>
+                  <div className="pdetail-order-total__row pdetail-order-total__row--est">
+                    <span>Estimasi Total</span>
+                    <strong>{rupiah(total)} + Ongkir</strong>
+                  </div>
+                  <p className="pdetail-order-total__note">
+                    Total akhir belum mutlak karena biaya pengiriman ditentukan melalui layanan WhatsApp sesuai alamat Anda.
+                  </p>
+                </>
+              )}
             </div>
             {error && <p role="alert" className="booking-error">{error}</p>}
             <button type="submit" disabled={submitting} className="pdetail-btn pdetail-btn--buy pdetail-btn--full">

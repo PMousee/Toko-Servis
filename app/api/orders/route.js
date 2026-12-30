@@ -20,6 +20,7 @@ export async function POST(request) {
     p_customer_name: v.customer_name,
     p_customer_phone: v.customer_phone,
     p_delivery_method: v.delivery_method,
+    p_shipping_address: v.shipping_address || "",
   });
 
   if (error) return fail(translateDbError(error, "Gagal membuat pesanan produk."), 400);

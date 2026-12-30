@@ -45,6 +45,7 @@ export async function GET() {
     customer_name: s.customer_name || "Pelanggan",
     customer_phone: s.customer_phone || "",
     delivery_method: s.delivery_method || "Ambil di Toko",
+    shipping_address: s.shipping_address || "",
     payment_method: s.payment_method || "Transfer",
     total_amount: Number(s.total_amount || 0),
     created_at: s.created_at,
