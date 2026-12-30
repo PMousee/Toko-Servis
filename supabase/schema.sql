@@ -145,6 +145,7 @@ create table if not exists public.service_catalog_prices (
 create table if not exists public.service_tickets (
   id bigint generated always as identity primary key,
   code text not null unique default ('SRV-' || lpad(nextval('public.service_ticket_code_seq')::text, 4, '0')),
+  channel text not null default 'walk_in' check (channel in ('walk_in', 'online')),
   customer_id uuid references public.profiles(id) on delete set null,
   customer_name text not null,
   customer_phone text not null,
@@ -173,6 +174,7 @@ create table if not exists public.service_tickets (
 );
 
 create index if not exists service_tickets_status_idx on public.service_tickets (status);
+create index if not exists service_tickets_channel_idx on public.service_tickets (channel);
 create index if not exists service_tickets_customer_id_idx on public.service_tickets (customer_id);
 create index if not exists service_tickets_technician_id_idx on public.service_tickets (technician_id);
 create index if not exists service_tickets_created_by_idx on public.service_tickets (created_by);
@@ -879,6 +881,7 @@ begin
 
   return jsonb_build_object(
     'code', v_ticket.code,
+    'channel', v_ticket.channel,
     'unit_name', v_ticket.unit_name,
     'device_type', v_ticket.device_type,
     'customer_masked', v_masked_name,
@@ -925,6 +928,9 @@ begin
   select * into v_ticket from public.service_tickets where upper(code) = v_code for update;
   if not found then raise exception 'Tiket servis tidak ditemukan.'; end if;
 
+  if v_ticket.channel = 'online' and v_ticket.customer_id is not null and v_ticket.customer_id <> v_uid then
+    raise exception 'Persetujuan biaya tiket booking servis online hanya dapat dilakukan langsung oleh pelanggan.';
+  end if;
   if not private.is_staff() and v_ticket.customer_id is not null and v_ticket.customer_id <> v_uid then
     raise exception 'Anda hanya dapat menyetujui atau menolak tiket servis milik Anda sendiri.';
   end if;
@@ -934,10 +940,16 @@ begin
 
   if p_decision = 'approve' then
     v_next_status := 'dikerjakan';
-    v_note := 'Pelanggan menyetujui biaya perbaikan';
+    v_note := case
+      when v_ticket.channel = 'walk_in' and private.is_staff() then 'Pelanggan (datang ke toko) menyetujui biaya perbaikan'
+      else 'Pelanggan menyetujui biaya perbaikan'
+    end;
   else
     v_next_status := 'dibatalkan';
-    v_note := 'Pelanggan menolak biaya perbaikan';
+    v_note := case
+      when v_ticket.channel = 'walk_in' and private.is_staff() then 'Pelanggan (datang ke toko) menolak biaya perbaikan'
+      else 'Pelanggan menolak biaya perbaikan'
+    end;
   end if;
 
   update public.service_tickets set status = v_next_status, updated_at = now() where id = v_ticket.id;
@@ -972,6 +984,7 @@ as $$
 declare
   v_uid uuid := (select auth.uid());
   v_is_staff boolean := false;
+  v_channel text := 'walk_in';
   v_customer_id uuid := null;
   v_digits text := regexp_replace(coalesce(p_customer_phone, ''), '\D', '', 'g');
   v_ticket public.service_tickets%rowtype;
@@ -985,6 +998,7 @@ begin
   end if;
 
   v_is_staff := private.can_manage_service();
+  v_channel := case when v_is_staff then 'walk_in' else 'online' end;
   if not v_is_staff then
     v_customer_id := v_uid;
     if trim(coalesce(p_customer_phone, '')) <> '' then
@@ -997,12 +1011,12 @@ begin
   end if;
 
   insert into public.service_tickets (
-    customer_id, customer_name, customer_phone, device_type, unit_name, complaint,
+    channel, customer_id, customer_name, customer_phone, device_type, unit_name, complaint,
     delivery_method, pickup_address, scheduled_date, customer_note, estimated_cost,
     photo_url, photo_note, status, created_by
   )
   values (
-    v_customer_id, trim(p_customer_name), trim(p_customer_phone), coalesce(p_device_type, 'HP'),
+    v_channel, v_customer_id, trim(p_customer_name), trim(p_customer_phone), coalesce(p_device_type, 'HP'),
     trim(p_unit_name), trim(p_complaint),
     coalesce(nullif(trim(p_delivery_method), ''), 'Antar Sendiri ke Toko'),
     coalesce(trim(p_pickup_address), ''), p_scheduled_date, coalesce(trim(p_customer_note), ''),
@@ -1020,7 +1034,7 @@ begin
   );
 
   return jsonb_build_object(
-    'id', v_ticket.id, 'code', v_ticket.code, 'status', v_ticket.status,
+    'id', v_ticket.id, 'code', v_ticket.code, 'channel', v_ticket.channel, 'status', v_ticket.status,
     'unit_name', v_ticket.unit_name, 'customer_name', v_ticket.customer_name,
     'estimated_cost', v_ticket.estimated_cost, 'created_at', v_ticket.created_at
   );

@@ -73,6 +73,7 @@ export function mapServiceTicketForAdmin(ticket) {
   return {
     id: ticket.id,
     code: ticket.code,
+    channel: ticket.channel || "walk_in",
     status: ticket.status,
     step,
     unit: ticket.unit_name,

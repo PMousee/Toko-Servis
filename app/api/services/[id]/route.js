@@ -39,6 +39,19 @@ export async function PATCH(request, { params }) {
 
   const v = parsed.data;
   const nextStatus = v.status ?? (v.step !== undefined ? STEP_TO_STATUS[v.step] : undefined);
+  const ticketChannel = existing.channel || "walk_in";
+
+  if (
+    existing.status === "menunggu_persetujuan" &&
+    (nextStatus === "dikerjakan" || nextStatus === "dibatalkan") &&
+    ticketChannel === "online"
+  ) {
+    return fail(
+      "Tiket booking servis online hanya dapat disetujui atau ditolak langsung oleh pelanggan melalui aplikasi.",
+      403,
+    );
+  }
+
   const patch = {};
 
   if (nextStatus) patch.status = nextStatus;
@@ -95,10 +108,16 @@ export async function PATCH(request, { params }) {
       diterima: "Unit diterima di toko",
       dicek_teknisi: `Unit mulai dicek oleh Teknisi ${v.technician_name || existing.technician_name || "-"}`,
       menunggu_persetujuan: `Diagnosa selesai, menunggu persetujuan biaya Rp ${(v.final_cost ?? existing.final_cost ?? 0).toLocaleString("id-ID")}`,
-      dikerjakan: "Biaya disetujui, unit mulai dikerjakan",
+      dikerjakan:
+        ticketChannel === "walk_in"
+          ? "Pelanggan (datang ke toko) menyetujui biaya perbaikan"
+          : "Biaya disetujui, unit mulai dikerjakan",
       siap_diambil: "Perbaikan selesai, unit siap diambil di toko",
       diambil: "Unit telah diserahkan ke pelanggan",
-      dibatalkan: "Perbaikan dibatalkan / ditolak pelanggan",
+      dibatalkan:
+        ticketChannel === "walk_in"
+          ? "Pelanggan (datang ke toko) menolak biaya perbaikan"
+          : "Perbaikan dibatalkan / ditolak pelanggan",
     };
 
     await auth.supabase.from("service_status_logs").insert({

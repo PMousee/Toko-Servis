@@ -9,13 +9,14 @@ function toWaPhone(raw) {
   return digits;
 }
 
-export default function ServiceDetail({ item, technicians = fallbackTechs, onClose, onStep, onSendToKasir }) {
+export default function ServiceDetail({ item, technicians = fallbackTechs, onClose, onStep, onReject, onSendToKasir }) {
   const ref = useRef(null);
   const techList = technicians?.length ? technicians : fallbackTechs;
   const [message, setMessage] = useState("");
   const [tech, setTech] = useState(techList[0]);
   const [work, setWork] = useState(item?.detail?.work && item.detail.work !== "-" ? item.detail.work : "");
   const [cost, setCost] = useState(item?.detail?.costNumber ? String(item.detail.costNumber) : "");
+  const [confirmReject, setConfirmReject] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -24,6 +25,7 @@ export default function ServiceDetail({ item, technicians = fallbackTechs, onClo
   }, []);
 
   const { detail, step } = item;
+  const isWalkIn = (item.channel || "walk_in") === "walk_in";
 
   const runAction = async (fn, successMsg = "") => {
     if (busy) return;
@@ -67,16 +69,54 @@ export default function ServiceDetail({ item, technicians = fallbackTechs, onClo
         );
       },
     ]],
-    2: [
-      [
-        "Kirim Pengingat",
-        "secondary full",
-        () =>
-          openWhatsApp(
-            `Halo ${item.customer}, mengingatkan untuk persetujuan biaya servis ${item.code} (${item.unit}) sebesar ${detail.cost} di aplikasi NexService.`,
-          ),
-      ],
-    ],
+    2: isWalkIn
+      ? confirmReject
+        ? [
+            [
+              "Ya, Batalkan Servis",
+              "danger",
+              () =>
+                runAction(async () => {
+                  if (onReject) {
+                    await onReject();
+                  } else {
+                    await onStep(6, { note: "Pelanggan (datang ke toko) menolak biaya perbaikan" });
+                  }
+                  onClose();
+                }),
+            ],
+            ["Batal", "secondary", () => setConfirmReject(false)],
+          ]
+        : [
+            [
+              "Pelanggan Setuju",
+              "primary",
+              () =>
+                runAction(
+                  () => onStep(3, { note: "Pelanggan (datang ke toko) menyetujui biaya perbaikan" }),
+                  "Biaya disetujui pelanggan. Unit mulai dikerjakan.",
+                ),
+            ],
+            ["Pelanggan Tolak", "danger", () => setConfirmReject(true)],
+            [
+              "Kirim Pengingat WA",
+              "secondary full",
+              () =>
+                openWhatsApp(
+                  `Halo ${item.customer}, hasil pengecekan servis ${item.code} (${item.unit}): ${detail.work}. Estimasi biaya ${detail.cost}. Mohon konfirmasi apakah disetujui untuk dikerjakan.`,
+                ),
+            ],
+          ]
+      : [
+          [
+            "Kirim Pengingat",
+            "secondary full",
+            () =>
+              openWhatsApp(
+                `Halo ${item.customer}, mengingatkan untuk persetujuan biaya servis ${item.code} (${item.unit}) sebesar ${detail.cost} di aplikasi NexService.`,
+              ),
+          ],
+        ],
     3: [["Tandai Selesai", "primary full", () => runAction(() => onStep(4), "Unit ditandai siap diambil.")]],
     4: [
       [
@@ -98,6 +138,7 @@ export default function ServiceDetail({ item, technicians = fallbackTechs, onClo
       : [["Pekerjaan", detail.work], ["Biaya", detail.cost]];
 
   const infoRows = [
+    ["Sumber", isWalkIn ? "Datang ke Toko (Manual)" : "Booking Online"],
     ["Keluhan", detail.complaint],
     ...(detail.deliveryMethod && detail.deliveryMethod !== "Antar Sendiri ke Toko"
       ? [["Pengiriman", detail.deliveryMethod]]
@@ -236,7 +277,11 @@ export default function ServiceDetail({ item, technicians = fallbackTechs, onClo
 
             {step === 2 && (
               <p className="service-dialog__sub">
-                Menunggu pelanggan menyetujui atau menolak biaya melalui halaman Lacak Servis.
+                {isWalkIn
+                  ? confirmReject
+                    ? "Yakin pelanggan menolak biaya perbaikan? Tiket akan dibatalkan dan dikeluarkan dari antrian aktif."
+                    : "Servis datang ke toko: konfirmasi biaya langsung atau via WhatsApp, lalu catat keputusan pelanggan di bawah."
+                  : "Booking servis online: keputusan setuju atau tolak otomatis dilakukan langsung oleh pelanggan di halaman Lacak Servis."}
               </p>
             )}
 

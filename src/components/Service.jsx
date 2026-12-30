@@ -260,6 +260,7 @@ export default function Service({ store, intake, setIntake, onMenuClick, onSendT
     createService,
     uploadServicePhoto,
     setStep,
+    rejectService,
     createWarrantyClaim,
     updateWarrantyClaim,
   } = store;
@@ -354,7 +355,7 @@ export default function Service({ store, intake, setIntake, onMenuClick, onSendT
                         </span>
 
                         <span className="service-card__customer">
-                          Customer: {s.customer || "-"}
+                          Customer: {s.customer || "-"} ({(s.channel || "walk_in") === "online" ? "Online" : "Di Toko"})
                         </span>
 
                         {s.waiting && (
@@ -379,6 +380,7 @@ export default function Service({ store, intake, setIntake, onMenuClick, onSendT
           technicians={techList}
           onClose={() => setOpenCode(null)}
           onStep={(step, patch) => setStep(openCode, step, patch)}
+          onReject={() => rejectService(openCode)}
           onSendToKasir={
             onSendToKasir
               ? (code) => {

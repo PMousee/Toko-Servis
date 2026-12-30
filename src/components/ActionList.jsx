@@ -34,7 +34,7 @@ export default function ActionList({
 
   const [openCode, setOpenCode] = useState(null);
   const [page, setPage] = useState(1);
-  const { services, products, pendingOrders = [], technicians, setStep } = store;
+  const { services, products, pendingOrders = [], technicians, setStep, rejectService } = store;
 
   const visibleTabs = actionTabs.filter((tab) => {
     if (tab.id === "service") return canService;
@@ -146,6 +146,7 @@ export default function ActionList({
           technicians={technicians}
           onClose={() => setOpenCode(null)}
           onStep={(step, patch) => setStep(openCode, step, patch)}
+          onReject={() => rejectService(openCode)}
           onSendToKasir={
             onSendToKasir
               ? (code) => {

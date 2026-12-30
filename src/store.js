@@ -374,7 +374,7 @@ export default function useStore(user) {
   const rejectService = async (code) => {
     const res = await apiRequest(`/api/services/${encodeURIComponent(code)}`, {
       method: "PATCH",
-      body: { status: "dibatalkan", note: "Pelanggan menolak biaya perbaikan" },
+      body: { status: "dibatalkan", note: "Pelanggan (datang ke toko) menolak biaya perbaikan" },
     });
     setServices((prev) => prev.filter((s) => s.code !== code));
     setQueueCount((c) => Math.max(0, c - 1));
