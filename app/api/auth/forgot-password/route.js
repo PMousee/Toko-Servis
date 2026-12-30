@@ -1,4 +1,4 @@
-import { createClient } from "../../../../src/lib/supabase/server.js";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { fail, formatZodError, ok, parseJson, translateDbError } from "../../../../src/lib/api/http.js";
 import { forgotPasswordSchema } from "../../../../src/lib/api/validators.js";
 
@@ -21,12 +21,27 @@ export async function POST(request) {
   }
 
   try {
-    const supabase = await createClient();
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    if (!url || !key) {
+      return fail("Konfigurasi Supabase belum lengkap.", 500);
+    }
+
+    // Use stateless implicit flow for recovery emails so links work across devices
+    // (e.g. request on laptop/Chrome, click reset link inside Gmail app on phone)
+    const supabase = createSupabaseClient(url, key, {
+      auth: {
+        flowType: "implicit",
+        persistSession: false,
+        autoRefreshToken: false,
+      },
+    });
+
     const origin = getAppOrigin(request);
     const { email } = parsed.data;
 
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${origin}/auth/callback?next=/reset-password`,
+      redirectTo: `${origin}/reset-password`,
     });
 
     if (error) {

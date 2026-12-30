@@ -1,14 +1,15 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { Eye, EyeOff } from "lucide-react";
 import Logo from "../../src/components/Logo.jsx";
 import { apiRequest } from "../../src/lib/api/client.js";
-import { createClient } from "../../src/lib/supabase/client.js";
 
 export default function ResetPasswordPage() {
   const router = useRouter();
+  const recoveryClientRef = useRef(null);
   const [checking, setChecking] = useState(true);
   const [sessionMode, setSessionMode] = useState(null); // "ssr" | "hash" | null
   const [userEmail, setUserEmail] = useState("");
@@ -24,35 +25,47 @@ export default function ResetPasswordPage() {
     let active = true;
 
     async function verifyRecoverySession() {
-      try {
-        // 1. Check SSR cookie session created by /auth/callback or /auth/confirm
-        const res = await apiRequest("/api/auth/me");
-        if (!active) return;
-        if (res?.user?.id) {
-          setSessionMode("ssr");
-          setUserEmail(res.user.email || "");
-          setChecking(false);
-          return;
-        }
-      } catch {
-        // Fall through to implicit hash check
-      }
-
-      // 2. Fallback: check implicit hash tokens (#access_token=...&refresh_token=...&type=recovery)
+      // 1. Check implicit hash first (#access_token=...&refresh_token=...&type=recovery)
       try {
         const hash = typeof window !== "undefined" ? window.location.hash : "";
-        if (hash && hash.includes("access_token=")) {
+        if (hash) {
           const params = new URLSearchParams(hash.slice(1));
+          const hashErr = params.get("error_code") || params.get("error");
+          if (hashErr) {
+            if (active) {
+              setError(
+                hashErr === "otp_expired"
+                  ? "Tautan reset kata sandi sudah pernah digunakan atau kedaluwarsa. Silakan minta tautan baru."
+                  : "Tautan reset kata sandi tidak valid. Silakan minta tautan baru.",
+              );
+              window.history.replaceState({}, "", "/reset-password");
+              setSessionMode(null);
+              setChecking(false);
+            }
+            return;
+          }
+
           const accessToken = params.get("access_token");
           const refreshToken = params.get("refresh_token");
           if (accessToken && refreshToken) {
-            const supabase = createClient();
-            const { data, error: setErr } = await supabase.auth.setSession({
+            const recoveryClient = createSupabaseClient(
+              process.env.NEXT_PUBLIC_SUPABASE_URL,
+              process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+              {
+                auth: {
+                  persistSession: false,
+                  autoRefreshToken: false,
+                  detectSessionInUrl: false,
+                },
+              },
+            );
+            const { data, error: setErr } = await recoveryClient.auth.setSession({
               access_token: accessToken,
               refresh_token: refreshToken,
             });
             if (!active) return;
             if (!setErr && data?.user) {
+              recoveryClientRef.current = recoveryClient;
               setSessionMode("hash");
               setUserEmail(data.user.email || "");
               window.history.replaceState({}, "", "/reset-password");
@@ -62,7 +75,21 @@ export default function ResetPasswordPage() {
           }
         }
       } catch {
-        // Ignore hash parse errors
+        // Fall through to SSR session check
+      }
+
+      // 2. Fallback: check SSR cookie session created by /auth/callback or /auth/confirm
+      try {
+        const res = await apiRequest("/api/auth/me");
+        if (!active) return;
+        if (res?.user?.id) {
+          setSessionMode("ssr");
+          setUserEmail(res.user.email || "");
+          setChecking(false);
+          return;
+        }
+      } catch {
+        // No active session
       }
 
       if (active) {
@@ -94,7 +121,23 @@ export default function ResetPasswordPage() {
 
     setSubmitting(true);
     try {
-      if (sessionMode === "ssr") {
+      if (sessionMode === "hash" && recoveryClientRef.current) {
+        const { error: updErr } = await recoveryClientRef.current.auth.updateUser({ password });
+        if (updErr) {
+          const msg = String(updErr.message || "");
+          setError(
+            msg.includes("different")
+              ? "Kata sandi baru harus berbeda dari kata sandi sebelumnya."
+              : msg || "Gagal memperbarui kata sandi.",
+          );
+          return;
+        }
+        await recoveryClientRef.current.auth.signOut();
+        setSuccess("Kata sandi berhasil diperbarui! Silakan masuk menggunakan kata sandi baru Anda.");
+        setTimeout(() => {
+          router.replace("/");
+        }, 1500);
+      } else if (sessionMode === "ssr") {
         const res = await apiRequest("/api/auth/reset-password", {
           method: "POST",
           body: { password, confirmPassword },
@@ -103,18 +146,6 @@ export default function ResetPasswordPage() {
         setTimeout(() => {
           router.replace("/");
         }, 1200);
-      } else if (sessionMode === "hash") {
-        const supabase = createClient();
-        const { error: updErr } = await supabase.auth.updateUser({ password });
-        if (updErr) {
-          setError(updErr.message || "Gagal memperbarui kata sandi.");
-          return;
-        }
-        await supabase.auth.signOut();
-        setSuccess("Kata sandi berhasil diperbarui! Silakan masuk menggunakan kata sandi baru Anda.");
-        setTimeout(() => {
-          router.replace("/");
-        }, 1500);
       }
     } catch (err) {
       setError(err.message || "Gagal memperbarui kata sandi.");
@@ -161,7 +192,8 @@ export default function ResetPasswordPage() {
           {!sessionMode ? (
             <>
               <p role="alert" className="login-form__error">
-                Tautan reset kata sandi tidak valid atau sudah kedaluwarsa. Silakan minta tautan reset baru dari halaman masuk.
+                {error ||
+                  "Tautan reset kata sandi tidak valid atau sudah kedaluwarsa. Silakan minta tautan reset baru dari halaman masuk."}
               </p>
               <Link href="/" className="login-form__submit login-form__link-btn">
                 Kembali ke halaman masuk

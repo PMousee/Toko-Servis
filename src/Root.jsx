@@ -21,9 +21,11 @@ export default function Root() {
 
   // Handle implicit password recovery links redirected to root URL + persistent session check
   useEffect(() => {
-    if (typeof window !== "undefined" && window.location.hash.includes("type=recovery")) {
-      window.location.replace(`/reset-password${window.location.hash}`);
-      return;
+    if (typeof window !== "undefined") {
+      if (window.location.hash.includes("type=recovery") || window.location.hash.includes("error_code=otp_expired")) {
+        window.location.replace(`/reset-password${window.location.hash}`);
+        return;
+      }
     }
 
     let active = true;
