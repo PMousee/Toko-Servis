@@ -86,52 +86,6 @@ export const restockSchema = z.object({
   note: z.string().trim().max(255).optional().default("Stok masuk"),
 });
 
-export const createServiceSchema = z.object({
-  customer_name: z.string().trim().min(2, "Nama pelanggan minimal 2 karakter.").max(120),
-  customer_phone: z.string().trim().min(8, "Nomor WhatsApp minimal 8 digit.").max(30),
-  device_type: deviceTypeEnum.optional().default("HP"),
-  unit_name: z.string().trim().min(2, "Nama perangkat wajib diisi.").max(160),
-  complaint: z.string().trim().min(2, "Keluhan wajib diisi.").max(1000),
-  delivery_method: z.string().trim().max(100).optional().default("Antar Sendiri ke Toko"),
-  pickup_address: z.string().trim().max(500).optional().default(""),
-  scheduled_date: z
-    .string()
-    .trim()
-    .optional()
-    .nullable()
-    .transform((v) => (v && v.length > 0 ? v : null)),
-  customer_note: z.string().trim().max(1000).optional().default(""),
-  estimated_cost: z.coerce.number().int().min(0).optional().default(0),
-  photo_url: z.string().trim().max(1000).optional().default(""),
-  photo_note: z.string().trim().max(500).optional().default(""),
-});
-
-export const updateServiceSchema = z.object({
-  status: serviceStatusEnum.optional(),
-  step: z.coerce.number().int().min(0).max(6).optional(),
-  technician_name: z.string().trim().max(120).optional(),
-  diagnosis_work: z.string().trim().max(1000).optional(),
-  part_type: z.string().trim().max(100).optional(),
-  final_cost: z.coerce.number().int().min(0).optional(),
-  complaint: z.string().trim().min(2).max(1000).optional(),
-  unit_name: z.string().trim().min(2).max(160).optional(),
-  customer_name: z.string().trim().min(2).max(120).optional(),
-  customer_phone: z.string().trim().min(8).max(30).optional(),
-  note: z.string().trim().max(500).optional(),
-  items: z
-    .array(
-      z.object({
-        label: z.string().trim().min(1),
-        amount: z.coerce.number().int().min(0),
-      }),
-    )
-    .optional(),
-});
-
-export const handoverServiceSchema = z.object({
-  payment_method: paymentMethodEnum.optional().default("Tunai"),
-});
-
 export const returnDeliveryMethodEnum = z.enum([
   "Ambil di Tempat",
   "Antar Kurir NexService",
@@ -139,6 +93,91 @@ export const returnDeliveryMethodEnum = z.enum([
 ]);
 
 export const serviceApprovalPaymentEnum = z.enum(["Tunai", "Transfer", "QRIS"]);
+
+export const createServiceSchema = z
+  .object({
+    customer_name: z.string().trim().min(2, "Nama pelanggan minimal 2 karakter.").max(120),
+    customer_phone: z.string().trim().min(8, "Nomor WhatsApp minimal 8 digit.").max(30),
+    device_type: deviceTypeEnum.optional().default("HP"),
+    unit_name: z.string().trim().min(2, "Nama perangkat wajib diisi.").max(160),
+    complaint: z.string().trim().min(2, "Keluhan wajib diisi.").max(1000),
+    delivery_method: z.string().trim().max(100).optional().default("Antar Sendiri ke Toko"),
+    pickup_address: z.string().trim().max(500).optional().default(""),
+    return_delivery_method: returnDeliveryMethodEnum.optional().default("Ambil di Tempat"),
+    return_address: z.string().trim().max(500, "Alamat pengiriman terlalu panjang.").optional().default(""),
+    scheduled_date: z
+      .string()
+      .trim()
+      .optional()
+      .nullable()
+      .transform((v) => (v && v.length > 0 ? v : null)),
+    customer_note: z.string().trim().max(1000).optional().default(""),
+    estimated_cost: z.coerce.number().int().min(0).optional().default(0),
+    photo_url: z.string().trim().max(1000).optional().default(""),
+    photo_note: z.string().trim().max(500).optional().default(""),
+  })
+  .superRefine((data, ctx) => {
+    const needsShipping =
+      data.return_delivery_method === "Antar Kurir NexService" ||
+      data.return_delivery_method === "Kirim via Ekspedisi";
+    const effectiveAddr = (data.return_address || data.pickup_address || "").trim();
+    if (needsShipping && effectiveAddr.length < 5) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["return_address"],
+        message: "Alamat pengiriman unit selesai wajib diisi lengkap untuk kurir atau ekspedisi.",
+      });
+    }
+  });
+
+export const updateServiceSchema = z
+  .object({
+    status: serviceStatusEnum.optional(),
+    step: z.coerce.number().int().min(0).max(6).optional(),
+    technician_name: z.string().trim().max(120).optional(),
+    diagnosis_work: z.string().trim().max(1000).optional(),
+    part_type: z.string().trim().max(100).optional(),
+    final_cost: z.coerce.number().int().min(0).optional(),
+    complaint: z.string().trim().min(2).max(1000).optional(),
+    unit_name: z.string().trim().min(2).max(160).optional(),
+    customer_name: z.string().trim().min(2).max(120).optional(),
+    customer_phone: z.string().trim().min(8).max(30).optional(),
+    return_delivery_method: returnDeliveryMethodEnum.optional(),
+    return_address: z.string().trim().max(500, "Alamat pengiriman terlalu panjang.").optional(),
+    preferred_payment_method: serviceApprovalPaymentEnum.optional(),
+    note: z.string().trim().max(500).optional(),
+    items: z
+      .array(
+        z.object({
+          label: z.string().trim().min(1),
+          amount: z.coerce.number().int().min(0),
+        }),
+      )
+      .optional(),
+  })
+  .superRefine((data, ctx) => {
+    const needsShipping =
+      data.return_delivery_method === "Antar Kurir NexService" ||
+      data.return_delivery_method === "Kirim via Ekspedisi";
+    if (needsShipping && data.return_address !== undefined && data.return_address.trim().length < 5) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["return_address"],
+        message: "Alamat pengiriman unit selesai wajib diisi lengkap untuk kurir atau ekspedisi.",
+      });
+    }
+    if (data.return_delivery_method === "Kirim via Ekspedisi" && data.preferred_payment_method === "Tunai") {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["preferred_payment_method"],
+        message: "Pengiriman via ekspedisi hanya mendukung pembayaran Transfer atau QRIS.",
+      });
+    }
+  });
+
+export const handoverServiceSchema = z.object({
+  payment_method: paymentMethodEnum.optional().default("Tunai"),
+});
 
 export const trackingDecisionSchema = z
   .object({

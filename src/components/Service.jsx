@@ -162,13 +162,24 @@ function inferDeviceType(unitName) {
     : "HP";
 }
 
+const RETURN_DELIVERY_OPTIONS = [
+  "Ambil di Tempat",
+  "Antar Kurir NexService",
+  "Kirim via Ekspedisi",
+];
+
 function Intake({ onClose, onSave }) {
   const ref = useRef(null);
   const [tags, setTags] = useState([]);
+  const [returnDelivery, setReturnDelivery] = useState("Ambil di Tempat");
+  const [returnAddress, setReturnAddress] = useState("");
   const [photoPreview, setPhotoPreview] = useState("");
   const [photoFile, setPhotoFile] = useState(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+
+  const isReturnShipping =
+    returnDelivery === "Antar Kurir NexService" || returnDelivery === "Kirim via Ekspedisi";
 
   useEffect(() => {
     if (!ref.current.open) ref.current.showModal();
@@ -181,10 +192,19 @@ function Intake({ onClose, onSave }) {
     const data = Object.fromEntries(new FormData(e.target));
     const complaint = [...tags, (data.other || "").trim()].filter(Boolean).join(", ");
     if (!complaint) return setError("Pilih atau tulis keluhannya dulu.");
+    if (isReturnShipping && returnAddress.trim().length < 5) {
+      return setError("Isi alamat pengiriman unit selesai lengkap dulu.");
+    }
 
     setSaving(true);
     try {
-      await onSave({ ...data, complaint, photoFile });
+      await onSave({
+        ...data,
+        complaint,
+        returnDelivery,
+        returnAddress: isReturnShipping ? returnAddress.trim() : "",
+        photoFile,
+      });
     } catch (err) {
       setError(err.message || "Gagal menyimpan tiket servis.");
     } finally {
@@ -227,6 +247,38 @@ function Intake({ onClose, onSave }) {
           </div>
           <textarea name="other" rows={2} disabled={saving} placeholder="Lainnya" aria-label="Keluhan lainnya" className="field-input" />
         </fieldset>
+        <label>Pengambilan Unit Setelah Selesai
+          <select
+            value={returnDelivery}
+            disabled={saving}
+            onChange={(e) => {
+              setReturnDelivery(e.target.value);
+              setError("");
+            }}
+            className="field-input field-input--solid"
+          >
+            {RETURN_DELIVERY_OPTIONS.map((opt) => (
+              <option key={opt} value={opt}>{opt}</option>
+            ))}
+          </select>
+        </label>
+        {isReturnShipping && (
+          <label>Alamat Pengiriman Unit Selesai
+            <textarea
+              rows={2}
+              required
+              disabled={saving}
+              value={returnAddress}
+              onChange={(e) => {
+                setReturnAddress(e.target.value);
+                setError("");
+              }}
+              placeholder="Jalan, nomor rumah, RT/RW, kecamatan, patokan..."
+              className="field-input"
+            />
+            <span className="modal-form__hint">Biaya ongkir pengantaran diinformasikan ke pelanggan via WhatsApp</span>
+          </label>
+        )}
         <label className="intake-photo">
           {photoPreview ? <img src={photoPreview} alt="Foto unit" /> : <span><Camera className="intake-photo__icon" />Tambah Foto</span>}
           <input
@@ -282,7 +334,7 @@ export default function Service({ store, intake, setIntake, onMenuClick, onSendT
   );
   const opened = list.find((s) => s.code === openCode);
 
-  const add = async ({ customer, phone, unit, complaint, photoFile }) => {
+  const add = async ({ customer, phone, unit, complaint, returnDelivery, returnAddress, photoFile }) => {
     let photoUrl = "";
     if (photoFile) {
       photoUrl = await uploadServicePhoto(photoFile);
@@ -294,6 +346,8 @@ export default function Service({ store, intake, setIntake, onMenuClick, onSendT
       unit_name: unit,
       complaint,
       delivery_method: "Antar Sendiri ke Toko",
+      return_delivery_method: returnDelivery || "Ambil di Tempat",
+      return_address: returnAddress || "",
       photo_url: photoUrl,
     });
     setIntake(false);
@@ -357,6 +411,12 @@ export default function Service({ store, intake, setIntake, onMenuClick, onSendT
                         <span className="service-card__customer">
                           Customer: {s.customer || "-"} ({(s.channel || "walk_in") === "online" ? "Online" : "Di Toko"})
                         </span>
+
+                        {s.detail.returnDeliveryMethod && s.detail.returnDeliveryMethod !== "Ambil di Tempat" && (
+                          <span className="service-card__customer">
+                            Pengantaran: {s.detail.returnDeliveryMethod}
+                          </span>
+                        )}
 
                         {s.waiting && (
                           <b className="service-card__waiting">

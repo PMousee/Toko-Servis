@@ -360,6 +360,9 @@ export default function useStore(user) {
       body.final_cost = numericCost;
     }
     if (patch.partType) body.part_type = patch.partType;
+    if (patch.returnDeliveryMethod) body.return_delivery_method = patch.returnDeliveryMethod;
+    if (patch.returnAddress !== undefined) body.return_address = patch.returnAddress;
+    if (patch.paymentMethod) body.preferred_payment_method = patch.paymentMethod;
     if (patch.note) body.note = patch.note;
 
     const res = await apiRequest(`/api/services/${encodeURIComponent(code)}`, {

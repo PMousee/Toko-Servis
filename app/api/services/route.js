@@ -67,6 +67,8 @@ export async function POST(request) {
     p_estimated_cost: v.estimated_cost,
     p_photo_url: v.photo_url,
     p_photo_note: v.photo_note,
+    p_return_delivery_method: v.return_delivery_method,
+    p_return_address: v.return_address,
   });
 
   if (rpcError) {

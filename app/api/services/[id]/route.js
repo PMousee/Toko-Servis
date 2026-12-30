@@ -63,6 +63,32 @@ export async function PATCH(request, { params }) {
   if (v.unit_name !== undefined) patch.unit_name = v.unit_name;
   if (v.customer_name !== undefined) patch.customer_name = v.customer_name;
   if (v.customer_phone !== undefined) patch.customer_phone = v.customer_phone;
+  if (v.return_delivery_method !== undefined) {
+    patch.return_delivery_method = v.return_delivery_method;
+    if (v.return_delivery_method === "Ambil di Tempat") {
+      patch.return_address = "";
+    }
+  }
+  if (v.return_address !== undefined && patch.return_delivery_method !== "Ambil di Tempat") {
+    patch.return_address = v.return_address;
+  }
+  if (v.preferred_payment_method !== undefined) {
+    patch.preferred_payment_method = v.preferred_payment_method;
+  }
+
+  const effectiveReturnDelivery = patch.return_delivery_method ?? existing.return_delivery_method ?? "";
+  const effectiveReturnAddr = patch.return_address ?? existing.return_address ?? "";
+  const effectivePayMethod = patch.preferred_payment_method ?? existing.preferred_payment_method ?? "";
+  if (
+    (effectiveReturnDelivery === "Antar Kurir NexService" || effectiveReturnDelivery === "Kirim via Ekspedisi") &&
+    (v.return_delivery_method !== undefined || v.return_address !== undefined) &&
+    effectiveReturnAddr.trim().length < 5
+  ) {
+    return fail("Alamat pengiriman unit selesai wajib diisi lengkap untuk kurir atau ekspedisi.", 400);
+  }
+  if (effectiveReturnDelivery === "Kirim via Ekspedisi" && effectivePayMethod === "Tunai") {
+    return fail("Pengiriman via ekspedisi hanya mendukung pembayaran Transfer atau QRIS.", 400);
+  }
 
   if (v.technician_name !== undefined) {
     patch.technician_name = v.technician_name;
@@ -110,7 +136,7 @@ export async function PATCH(request, { params }) {
       menunggu_persetujuan: `Diagnosa selesai, menunggu persetujuan biaya Rp ${(v.final_cost ?? existing.final_cost ?? 0).toLocaleString("id-ID")}`,
       dikerjakan:
         ticketChannel === "walk_in"
-          ? "Pelanggan (datang ke toko) menyetujui biaya perbaikan"
+          ? `Pelanggan (datang ke toko) menyetujui biaya perbaikan${effectiveReturnDelivery ? ` (${effectiveReturnDelivery}${effectivePayMethod ? ` · ${effectivePayMethod}` : ""})` : ""}`
           : "Biaya disetujui, unit mulai dikerjakan",
       siap_diambil: "Perbaikan selesai, unit siap diambil di toko",
       diambil: "Unit telah diserahkan ke pelanggan",

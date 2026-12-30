@@ -69,6 +69,10 @@ export async function GET() {
             : "warranty";
       const warrantyText = t.warranty_until ? ` · Garansi s/d ${SHORT_DATE_FMT.format(new Date(t.warranty_until))}` : "";
       const costText = cost > 0 ? ` · ${t.final_cost ? rp(cost) : `Estimasi ${rp(cost)}`}` : "";
+      const returnText =
+        t.return_delivery_method && t.return_delivery_method !== "Ambil di Tempat"
+          ? ` · ${t.return_delivery_method}`
+          : "";
       return {
         id: `#${t.code}`,
         code: t.code,
@@ -76,7 +80,7 @@ export async function GET() {
         rawStatus: t.status,
         unitName: t.unit_name,
         title: `${t.unit_name} — ${t.complaint}`,
-        meta: `${DATE_FMT.format(new Date(t.created_at))}${costText}${warrantyText}`,
+        meta: `${DATE_FMT.format(new Date(t.created_at))}${costText}${returnText}${warrantyText}`,
         badge: STATUS_LABELS[t.status] || t.status,
         tone,
         createdAt: t.created_at,

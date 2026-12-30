@@ -1169,6 +1169,8 @@ $$;
 revoke execute on function public.respond_service_approval(text, text, text, text, text) from public, anon;
 grant execute on function public.respond_service_approval(text, text, text, text, text) to authenticated;
 
+drop function if exists public.create_service_ticket(text, text, text, text, public.device_type, text, text, date, text, bigint, text, text);
+
 create or replace function public.create_service_ticket(
   p_customer_name text,
   p_customer_phone text,
@@ -1181,7 +1183,9 @@ create or replace function public.create_service_ticket(
   p_customer_note text default '',
   p_estimated_cost bigint default 0,
   p_photo_url text default '',
-  p_photo_note text default ''
+  p_photo_note text default '',
+  p_return_delivery_method text default 'Ambil di Tempat',
+  p_return_address text default ''
 )
 returns jsonb
 language plpgsql
@@ -1194,6 +1198,8 @@ declare
   v_channel text := 'walk_in';
   v_customer_id uuid := null;
   v_digits text := regexp_replace(coalesce(p_customer_phone, ''), '\D', '', 'g');
+  v_return_delivery text;
+  v_return_address text;
   v_ticket public.service_tickets%rowtype;
 begin
   if v_uid is null then raise exception 'Silakan login terlebih dahulu.'; end if;
@@ -1202,6 +1208,20 @@ begin
   end if;
   if trim(coalesce(p_customer_name, '')) = '' or trim(coalesce(p_unit_name, '')) = '' or trim(coalesce(p_complaint, '')) = '' then
     raise exception 'Nama pelanggan, perangkat, dan keluhan wajib diisi.';
+  end if;
+
+  v_return_delivery := coalesce(nullif(trim(coalesce(p_return_delivery_method, '')), ''), 'Ambil di Tempat');
+  if v_return_delivery not in ('Ambil di Tempat', 'Antar Kurir NexService', 'Kirim via Ekspedisi') then
+    raise exception 'Metode pengambilan selesai servis tidak valid.';
+  end if;
+
+  if v_return_delivery in ('Antar Kurir NexService', 'Kirim via Ekspedisi') then
+    v_return_address := coalesce(nullif(trim(coalesce(p_return_address, '')), ''), trim(coalesce(p_pickup_address, '')));
+    if char_length(v_return_address) < 5 then
+      raise exception 'Alamat pengiriman unit selesai wajib diisi lengkap untuk kurir atau ekspedisi.';
+    end if;
+  else
+    v_return_address := '';
   end if;
 
   v_is_staff := private.can_manage_service();
@@ -1219,14 +1239,18 @@ begin
 
   insert into public.service_tickets (
     channel, customer_id, customer_name, customer_phone, device_type, unit_name, complaint,
-    delivery_method, pickup_address, scheduled_date, customer_note, estimated_cost,
+    delivery_method, pickup_address, return_delivery_method, return_address,
+    scheduled_date, customer_note, estimated_cost,
     photo_url, photo_note, status, created_by
   )
   values (
     v_channel, v_customer_id, trim(p_customer_name), trim(p_customer_phone), coalesce(p_device_type, 'HP'),
     trim(p_unit_name), trim(p_complaint),
     coalesce(nullif(trim(p_delivery_method), ''), 'Antar Sendiri ke Toko'),
-    coalesce(trim(p_pickup_address), ''), p_scheduled_date, coalesce(trim(p_customer_note), ''),
+    coalesce(trim(p_pickup_address), ''),
+    v_return_delivery,
+    v_return_address,
+    p_scheduled_date, coalesce(trim(p_customer_note), ''),
     greatest(0, coalesce(p_estimated_cost, 0)), coalesce(trim(p_photo_url), ''),
     coalesce(nullif(trim(p_photo_note), ''), 'Catatan penerimaan: ' || trim(p_complaint)),
     'diterima', v_uid
@@ -1236,20 +1260,21 @@ begin
   insert into public.service_status_logs (ticket_id, status, note, actor_id)
   values (
     v_ticket.id, 'diterima',
-    case when v_is_staff then 'Unit diterima di toko' else 'Booking online dibuat oleh pelanggan' end,
+    case when v_is_staff then 'Unit diterima di toko (' || v_return_delivery || ')' else 'Booking online dibuat oleh pelanggan (' || v_return_delivery || ')' end,
     v_uid
   );
 
   return jsonb_build_object(
     'id', v_ticket.id, 'code', v_ticket.code, 'channel', v_ticket.channel, 'status', v_ticket.status,
     'unit_name', v_ticket.unit_name, 'customer_name', v_ticket.customer_name,
+    'return_delivery_method', v_ticket.return_delivery_method, 'return_address', v_ticket.return_address,
     'estimated_cost', v_ticket.estimated_cost, 'created_at', v_ticket.created_at
   );
 end;
 $$;
 
-revoke execute on function public.create_service_ticket(text, text, text, text, public.device_type, text, text, date, text, bigint, text, text) from public, anon;
-grant execute on function public.create_service_ticket(text, text, text, text, public.device_type, text, text, date, text, bigint, text, text) to authenticated;
+revoke execute on function public.create_service_ticket(text, text, text, text, public.device_type, text, text, date, text, bigint, text, text, text, text) from public, anon;
+grant execute on function public.create_service_ticket(text, text, text, text, public.device_type, text, text, date, text, bigint, text, text, text, text) to authenticated;
 
 create or replace function public.process_pos_sale(
   p_items jsonb,

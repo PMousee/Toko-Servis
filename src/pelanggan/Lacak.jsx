@@ -730,12 +730,12 @@ export default function Lacak({ store, user, initialQuery = "" }) {
                       <strong>{current.preferredPaymentMethod}</strong>
                     </div>
                   )}
-                  {savedIsShipping && current.rawStatus !== "diambil" && (
+                  {savedIsShipping && (current.rawStatus === "dikerjakan" || current.rawStatus === "siap_diambil") && (
                     <p className="pdetail-order-total__note">
                       Total akhir belum mutlak (+ biaya pengiriman ditentukan via WhatsApp Customer Service).
                     </p>
                   )}
-                  {savedIsShipping && current.rawStatus !== "diambil" && savedWaUrl && (
+                  {savedIsShipping && (current.rawStatus === "dikerjakan" || current.rawStatus === "siap_diambil") && savedWaUrl && (
                     <a
                       href={savedWaUrl}
                       target="_blank"

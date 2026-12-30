@@ -9,6 +9,18 @@ function toWaPhone(raw) {
   return digits;
 }
 
+const RETURN_DELIVERY_OPTIONS = [
+  "Ambil di Tempat",
+  "Antar Kurir NexService",
+  "Kirim via Ekspedisi",
+];
+
+function getWalkInPaymentOptions(deliveryMethod) {
+  if (deliveryMethod === "Kirim via Ekspedisi") return ["Transfer", "QRIS"];
+  if (deliveryMethod === "Antar Kurir NexService") return ["Transfer", "QRIS", "Tunai"];
+  return ["Tunai", "Transfer", "QRIS"];
+}
+
 export default function ServiceDetail({
   item,
   technicians = fallbackTechs,
@@ -20,12 +32,36 @@ export default function ServiceDetail({
 }) {
   const ref = useRef(null);
   const techList = technicians?.length ? technicians : fallbackTechs;
+  const initialReturnDelivery = item?.detail?.returnDeliveryMethod || "Ambil di Tempat";
+  const initialIsShipping =
+    initialReturnDelivery === "Antar Kurir NexService" || initialReturnDelivery === "Kirim via Ekspedisi";
+  const initialPayment =
+    item?.detail?.preferredPaymentMethod || (initialIsShipping ? "Transfer" : "Tunai");
+
   const [message, setMessage] = useState("");
   const [tech, setTech] = useState(techList[0]);
   const [work, setWork] = useState(item?.detail?.work && item.detail.work !== "-" ? item.detail.work : "");
   const [cost, setCost] = useState(item?.detail?.costNumber ? String(item.detail.costNumber) : "");
+  const [returnDelivery, setReturnDelivery] = useState(initialReturnDelivery);
+  const [returnAddress, setReturnAddress] = useState(
+    item?.detail?.returnAddress || item?.detail?.pickupAddress || "",
+  );
+  const [paymentMethod, setPaymentMethod] = useState(initialPayment);
   const [confirmReject, setConfirmReject] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  const isReturnShipping =
+    returnDelivery === "Antar Kurir NexService" || returnDelivery === "Kirim via Ekspedisi";
+  const walkInPaymentOptions = getWalkInPaymentOptions(returnDelivery);
+
+  const handleReturnDeliveryChange = (nextDelivery) => {
+    setReturnDelivery(nextDelivery);
+    setMessage("");
+    const opts = getWalkInPaymentOptions(nextDelivery);
+    if (!opts.includes(paymentMethod)) {
+      setPaymentMethod(opts[0]);
+    }
+  };
 
   useEffect(() => {
     const dialog = ref.current;
@@ -100,11 +136,21 @@ export default function ServiceDetail({
             [
               "Pelanggan Setuju",
               "primary",
-              () =>
-                runAction(
-                  () => onStep(3, { note: "Pelanggan (datang ke toko) menyetujui biaya perbaikan" }),
-                  "Biaya disetujui pelanggan. Unit mulai dikerjakan.",
-                ),
+              () => {
+                if (isReturnShipping && returnAddress.trim().length < 5) {
+                  return setMessage("Isi alamat pengiriman unit selesai terlebih dahulu.");
+                }
+                return runAction(
+                  () =>
+                    onStep(3, {
+                      returnDeliveryMethod: returnDelivery,
+                      returnAddress: isReturnShipping ? returnAddress.trim() : "",
+                      paymentMethod,
+                      note: `Pelanggan (datang ke toko) menyetujui biaya perbaikan (${returnDelivery} · ${paymentMethod})`,
+                    }),
+                  `Biaya disetujui (${returnDelivery} · ${paymentMethod}). Unit mulai dikerjakan.`,
+                );
+              },
             ],
             ["Pelanggan Tolak", "danger", () => setConfirmReject(true)],
             [
@@ -112,7 +158,9 @@ export default function ServiceDetail({
               "secondary full",
               () =>
                 openWhatsApp(
-                  `Halo ${item.customer}, hasil pengecekan servis ${item.code} (${item.unit}): ${detail.work}. Estimasi biaya ${detail.cost}. Mohon konfirmasi apakah disetujui untuk dikerjakan.`,
+                  isReturnShipping
+                    ? `Halo ${item.customer}, hasil pengecekan servis ${item.code} (${item.unit}): ${detail.work}. Estimasi biaya servis ${detail.cost} + ongkir (${returnDelivery} · ${paymentMethod}) ke alamat ${returnAddress.trim() || "-"}. Mohon konfirmasi apakah disetujui untuk dikerjakan.`
+                    : `Halo ${item.customer}, hasil pengecekan servis ${item.code} (${item.unit}): ${detail.work}. Estimasi biaya ${detail.cost}. Mohon konfirmasi apakah disetujui untuk dikerjakan.`,
                 ),
             ],
           ]
@@ -296,6 +344,54 @@ export default function ServiceDetail({
                     className="service-dialog__input"
                   />
                 </label>
+              </div>
+            )}
+
+            {step === 2 && isWalkIn && !confirmReject && (
+              <div className="service-dialog__form-group">
+                <label className="service-dialog__label">
+                  Pengambilan unit setelah selesai
+                  <select
+                    value={returnDelivery}
+                    disabled={busy}
+                    onChange={(e) => handleReturnDeliveryChange(e.target.value)}
+                    className="service-dialog__select"
+                  >
+                    {RETURN_DELIVERY_OPTIONS.map((opt) => (
+                      <option key={opt} value={opt}>{opt}</option>
+                    ))}
+                  </select>
+                </label>
+                {isReturnShipping && (
+                  <label className="service-dialog__label">
+                    Alamat pengiriman ({returnDelivery})
+                    <textarea
+                      value={returnAddress}
+                      disabled={busy}
+                      onChange={(e) => setReturnAddress(e.target.value)}
+                      placeholder="Jalan, nomor rumah, RT/RW, kecamatan, patokan..."
+                      className="service-dialog__input service-dialog__textarea"
+                    />
+                  </label>
+                )}
+                <label className="service-dialog__label">
+                  Metode pembayaran
+                  <select
+                    value={paymentMethod}
+                    disabled={busy}
+                    onChange={(e) => setPaymentMethod(e.target.value)}
+                    className="service-dialog__select"
+                  >
+                    {walkInPaymentOptions.map((opt) => (
+                      <option key={opt} value={opt}>{opt}</option>
+                    ))}
+                  </select>
+                </label>
+                {isReturnShipping && (
+                  <p className="service-dialog__sub">
+                    Estimasi akhir: {detail.cost} + Ongkir (diinfokan via WhatsApp).
+                  </p>
+                )}
               </div>
             )}
 

@@ -50,6 +50,29 @@ const DELIVERY_OPTIONS = [
   },
 ];
 
+const RETURN_DELIVERY_OPTIONS = [
+  {
+    id: "Ambil di Tempat",
+    title: "Ambil di Tempat",
+    desc: "Ambil langsung unit di NexService, Jl. Braga No.50.",
+    icon: Store,
+  },
+  {
+    id: "Antar Kurir NexService",
+    title: "Diantar Kurir NexService",
+    desc: "Unit selesai diantar kurir kami ke alamat kamu (+ ongkir via WA).",
+    icon: Truck,
+  },
+  {
+    id: "Kirim via Ekspedisi",
+    title: "Dikirim via Ekspedisi",
+    desc: "Unit selesai dikirim via ekspedisi dengan packing aman (+ ongkir via WA).",
+    icon: Package,
+  },
+];
+
+const SHIPPING_RETURNS = new Set(["Antar Kurir NexService", "Kirim via Ekspedisi"]);
+
 const WHY_ITEMS = [
   [ShieldCheck, "Tanpa DP & Bisa Tolak", "Biaya pengecekan gratis jika kamu menolak perbaikan."],
   [Camera, "Foto Kondisi Awal", "Setiap unit difoto saat masuk meja teknisi."],
@@ -65,7 +88,10 @@ export default function BookingService({ store, user, onTrack, onHome }) {
   const [selectedIssues, setSelectedIssues] = useState([]);
   const [otherIssue, setOtherIssue] = useState("");
   const [delivery, setDelivery] = useState(DELIVERY_OPTIONS[0].id);
-  const [address, setAddress] = useState("");
+  const [address, setAddress] = useState(store?.customerSummary?.profile?.address || user?.address || "");
+  const [returnDelivery, setReturnDelivery] = useState(RETURN_DELIVERY_OPTIONS[0].id);
+  const [returnAddress, setReturnAddress] = useState(store?.customerSummary?.profile?.address || user?.address || "");
+  const [returnAddrTouched, setReturnAddrTouched] = useState(false);
   const [schedule, setSchedule] = useState("");
   const [customerName, setCustomerName] = useState(user?.name || "");
   const [phone, setPhone] = useState(user?.phone || "");
@@ -100,6 +126,12 @@ export default function BookingService({ store, user, onTrack, onHome }) {
     setError("");
   };
 
+  const isReturnShipping = SHIPPING_RETURNS.has(returnDelivery);
+  const effectiveReturnAddress =
+    returnAddrTouched || delivery !== "Dijemput Kurir NexService"
+      ? returnAddress
+      : returnAddress || address;
+
   const nextStep = () => {
     setError("");
     if (step === 1 && !model.trim()) {
@@ -108,8 +140,11 @@ export default function BookingService({ store, user, onTrack, onHome }) {
     if (step === 2 && selectedIssues.length === 0 && !otherIssue.trim()) {
       return setError("Pilih minimal satu masalah atau tulis keluhan lainnya.");
     }
-    if (step === 3 && delivery === "Dijemput Kurir NexService" && !address.trim()) {
-      return setError("Isi alamat penjemputan dulu.");
+    if (step === 3 && delivery === "Dijemput Kurir NexService" && address.trim().length < 5) {
+      return setError("Isi alamat penjemputan lengkap dulu.");
+    }
+    if (step === 3 && isReturnShipping && effectiveReturnAddress.trim().length < 5) {
+      return setError("Isi alamat pengiriman unit setelah selesai dulu.");
     }
     setStep((s) => Math.min(4, s + 1));
   };
@@ -143,6 +178,8 @@ export default function BookingService({ store, user, onTrack, onHome }) {
         complaint: complaintText,
         delivery_method: delivery,
         pickup_address: address.trim(),
+        return_delivery_method: returnDelivery,
+        return_address: isReturnShipping ? effectiveReturnAddress.trim() : "",
         scheduled_date: schedule || null,
         customer_note: note.trim(),
         estimated_cost: estimateTotal,
@@ -195,8 +232,15 @@ export default function BookingService({ store, user, onTrack, onHome }) {
                   <dd>{estimateLabel}</dd>
                 </div>
                 <div className="booking-summary__row">
-                  <dt>Pengiriman Unit</dt>
+                  <dt>Cara Unit Masuk</dt>
                   <dd>{delivery}{schedule ? ` (${schedule})` : ""}</dd>
+                </div>
+                <div className="booking-summary__row">
+                  <dt>Pengambilan Selesai</dt>
+                  <dd>
+                    {returnDelivery}
+                    {isReturnShipping && effectiveReturnAddress.trim() ? ` — ${effectiveReturnAddress.trim()}` : ""}
+                  </dd>
                 </div>
                 <div className="booking-summary__row">
                   <dt>Atas Nama</dt>
@@ -327,12 +371,64 @@ export default function BookingService({ store, user, onTrack, onHome }) {
                         rows={2}
                         value={address}
                         onChange={(e) => {
-                          setAddress(e.target.value);
+                          const next = e.target.value;
+                          setAddress(next);
+                          if (!returnAddrTouched) setReturnAddress(next);
                           setError("");
                         }}
                         placeholder="Jalan, nomor rumah, patokan..."
                         className="booking-input booking-textarea"
                       />
+                    </label>
+                  )}
+
+                  <h2 className="booking-card__title" style={{ marginTop: "0.75rem" }}>
+                    Bagaimana pengambilan unit setelah selesai?
+                  </h2>
+                  <div className="booking-delivery-list">
+                    {RETURN_DELIVERY_OPTIONS.map(({ id, title, desc, icon: Icon }) => {
+                      const active = returnDelivery === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => {
+                            setReturnDelivery(id);
+                            if (SHIPPING_RETURNS.has(id) && !returnAddress.trim() && address.trim()) {
+                              setReturnAddress(address.trim());
+                            }
+                            setError("");
+                          }}
+                          className={`booking-delivery-btn ${active ? "booking-delivery-btn--active" : ""}`}
+                        >
+                          <span className="booking-delivery-btn__icon">
+                            <Icon />
+                          </span>
+                          <span className="booking-delivery-btn__text">
+                            <strong>{title}</strong>
+                            <span>{desc}</span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {isReturnShipping && (
+                    <label className="booking-label">
+                      Alamat Pengiriman Unit Selesai ({returnDelivery})
+                      <textarea
+                        rows={2}
+                        value={effectiveReturnAddress}
+                        onChange={(e) => {
+                          setReturnAddrTouched(true);
+                          setReturnAddress(e.target.value);
+                          setError("");
+                        }}
+                        placeholder="Jalan, nomor rumah, RT/RW, kecamatan, patokan..."
+                        className="booking-input booking-textarea"
+                      />
+                      <span className="pdetail-order-total__note">
+                        Biaya ongkos kirim akan diinformasikan melalui WhatsApp Customer Service saat persetujuan biaya servis.
+                      </span>
                     </label>
                   )}
                   <label className="booking-label">
@@ -403,8 +499,15 @@ export default function BookingService({ store, user, onTrack, onHome }) {
                       <dd>{estimateLabel}</dd>
                     </div>
                     <div className="booking-summary__row">
-                      <dt>Pengiriman</dt>
+                      <dt>Cara Unit Masuk</dt>
                       <dd>{delivery}</dd>
+                    </div>
+                    <div className="booking-summary__row">
+                      <dt>Pengambilan Selesai</dt>
+                      <dd>
+                        {returnDelivery}
+                        {isReturnShipping ? " (+ Ongkir via WA)" : ""}
+                      </dd>
                     </div>
                   </dl>
                 </>
