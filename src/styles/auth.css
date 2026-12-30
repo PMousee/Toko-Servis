@@ -212,6 +212,108 @@
   color: #424b61;
 }
 
+.login-form__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.login-form__pw-wrap {
+  position: relative;
+  margin-top: 0.25rem;
+}
+
+.login-form__input--pw {
+  margin-top: 0;
+  padding-right: 2.75rem;
+}
+
+.login-form__pw-toggle {
+  position: absolute;
+  right: 0.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 8px;
+  color: #555b6b;
+}
+
+.login-form__pw-toggle:hover {
+  background-color: #f2f5ff;
+  color: #1a1b21;
+}
+
+.login-form__row-right {
+  margin-top: 0.375rem;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.login-form__forgot {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-blue-dark);
+}
+
+.login-form__forgot:hover {
+  text-decoration: underline;
+}
+
+.login-form__divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.8125rem;
+  color: #6b7280;
+}
+
+.login-form__divider::before,
+.login-form__divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background-color: #e2e5ef;
+}
+
+.login-form__google {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  border-radius: 14px;
+  border: 1px solid #c7c9d3;
+  background-color: var(--color-white);
+  padding: 0.75rem;
+  font-weight: 600;
+  color: #1a1b21;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.login-form__google:hover:not(:disabled) {
+  background-color: #f8fafc;
+  border-color: #9aa0b4;
+}
+
+.login-form__google:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.login-form__link-btn {
+  display: block;
+  text-align: center;
+  text-decoration: none;
+}
+
+.login-form__link-center {
+  text-align: center;
+  text-decoration: none;
+}
+
 /* Pelanggan Beranda (src/pelanggan/Beranda.jsx & src/components/pelanggan/Beranda.jsx) */
 .customer-page {
   display: flex;

@@ -66,7 +66,16 @@ export async function updateSession(request) {
   });
 
   // Automatically verifies & refreshes expired JWT using the persistent refresh token cookie
-  await supabase.auth.getClaims();
+  const { error } = await supabase.auth.getClaims();
+
+  // Clear dead/revoked refresh token cookies so stale browsers don't loop on AuthApiError
+  if (error?.code === "refresh_token_not_found" || error?.code === "session_not_found") {
+    request.cookies.getAll().forEach(({ name }) => {
+      if (name.startsWith("sb-")) {
+        supabaseResponse.cookies.set(name, "", normalizeCookieOptions({ maxAge: 0 }));
+      }
+    });
+  }
 
   return applyCorsHeaders(request, supabaseResponse);
 }

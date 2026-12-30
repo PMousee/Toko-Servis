@@ -33,6 +33,16 @@ export function translateDbError(error, fallback = "Terjadi kesalahan pada serve
   if (msg.includes("Invalid login credentials")) return "Email atau kata sandi salah.";
   if (msg.includes("Email not confirmed")) return "Email belum dikonfirmasi.";
   if (msg.includes("already registered") || msg.includes("Email sudah terdaftar")) return "Email sudah terdaftar.";
+  if (msg.includes("rate limit") || msg.includes("only request this after")) {
+    return "Terlalu banyak permintaan email. Mohon tunggu beberapa saat lalu coba lagi.";
+  }
+  if (msg.includes("New password should be different")) {
+    return "Kata sandi baru harus berbeda dari kata sandi sebelumnya.";
+  }
+  if (msg.includes("Password should be at least")) return "Kata sandi minimal 6 karakter.";
+  if (msg.includes("provider is not enabled")) {
+    return "Login Google belum diaktifkan di pengaturan Supabase Dashboard.";
+  }
   if (msg.includes("duplicate key")) return "Data yang sama sudah tercatat di database.";
   if (msg.includes("row-level security")) return "Anda tidak memiliki izin untuk aksi ini.";
   if (msg.includes("invalid input syntax")) return "Format parameter tidak valid.";

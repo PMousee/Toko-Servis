@@ -7,14 +7,38 @@ import useStore from "./store.js";
 import { apiRequest } from "./lib/api/client.js";
 import { ALL_ROLES, isStaffRole } from "./lib/roles.js";
 
+const AUTH_ERROR_MESSAGES = {
+  oauth_cancelled: "Login dengan Google dibatalkan.",
+  auth_callback_failed: "Autentikasi Google gagal. Silakan coba lagi.",
+  link_invalid: "Tautan verifikasi atau reset kata sandi tidak valid atau sudah kedaluwarsa.",
+};
+
 export default function Root() {
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
+  const [authError, setAuthError] = useState("");
   const store = useStore(user);
 
-  // Persistent session check on app mount (auto-login like Shopee if session cookie is valid)
+  // Handle implicit password recovery links redirected to root URL + persistent session check
   useEffect(() => {
+    if (typeof window !== "undefined" && window.location.hash.includes("type=recovery")) {
+      window.location.replace(`/reset-password${window.location.hash}`);
+      return;
+    }
+
     let active = true;
+    let pendingAuthError = "";
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const errCode = params.get("auth_error");
+      if (errCode) {
+        pendingAuthError = AUTH_ERROR_MESSAGES[errCode] || "Autentikasi gagal. Silakan coba lagi.";
+        params.delete("auth_error");
+        const nextSearch = params.toString();
+        window.history.replaceState({}, "", `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}`);
+      }
+    }
+
     apiRequest("/api/auth/me")
       .then((res) => {
         if (!active) return;
@@ -23,10 +47,13 @@ export default function Root() {
           setUser(current);
         } else {
           setUser(null);
+          if (pendingAuthError) setAuthError(pendingAuthError);
         }
       })
       .catch(() => {
-        if (active) setUser(null);
+        if (!active) return;
+        setUser(null);
+        if (pendingAuthError) setAuthError(pendingAuthError);
       })
       .finally(() => {
         if (active) setReady(true);
@@ -43,6 +70,7 @@ export default function Root() {
         method: "POST",
         body: { email, password },
       });
+      setAuthError("");
       setUser(res.user);
       window.scrollTo({ top: 0, behavior: "instant" });
       return { ok: true, message: "" };
@@ -67,6 +95,36 @@ export default function Root() {
     }
   };
 
+  const signInWithGoogle = async () => {
+    try {
+      const res = await apiRequest("/api/auth/oauth/google", { method: "POST" });
+      if (res?.url) {
+        window.location.assign(res.url);
+        return { ok: true };
+      }
+      return { ok: false, message: "Gagal memulai login dengan Google." };
+    } catch (err) {
+      return { ok: false, message: err.message || "Gagal memulai login dengan Google." };
+    }
+  };
+
+  const requestPasswordReset = async ({ email }) => {
+    try {
+      const res = await apiRequest("/api/auth/forgot-password", {
+        method: "POST",
+        body: { email },
+      });
+      return {
+        ok: true,
+        message:
+          res.message ||
+          "Jika email terdaftar, tautan reset kata sandi sudah dikirim ke email Anda.",
+      };
+    } catch (err) {
+      return { ok: false, message: err.message || "Gagal mengirim tautan reset kata sandi." };
+    }
+  };
+
   const signOut = async () => {
     try {
       await apiRequest("/api/auth/logout", { method: "POST" });
@@ -79,7 +137,18 @@ export default function Root() {
   };
 
   if (!ready) return <main className="loading-screen">Memuat akun...</main>;
-  if (!user) return <Login onLogin={authenticate} onRegister={register} />;
+  if (!user) {
+    return (
+      <Login
+        key={authError || "default"}
+        initialError={authError}
+        onLogin={authenticate}
+        onRegister={register}
+        onGoogleLogin={signInWithGoogle}
+        onForgotPassword={requestPasswordReset}
+      />
+    );
+  }
   if (isStaffRole(user.role)) {
     return <App store={store} user={user} onLogout={signOut} />;
   }

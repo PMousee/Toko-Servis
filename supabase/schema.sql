@@ -423,7 +423,11 @@ begin
   insert into public.profiles (id, full_name, email, phone, role)
   values (
     new.id,
-    coalesce(nullif(trim(new.raw_user_meta_data ->> 'full_name'), ''), split_part(coalesce(new.email, ''), '@', 1)),
+    coalesce(
+      nullif(trim(new.raw_user_meta_data ->> 'full_name'), ''),
+      nullif(trim(new.raw_user_meta_data ->> 'name'), ''),
+      split_part(coalesce(new.email, ''), '@', 1)
+    ),
     lower(coalesce(new.email, '')),
     coalesce(new.raw_user_meta_data ->> 'phone', ''),
     v_role

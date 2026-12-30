@@ -5,6 +5,20 @@ export const loginSchema = z.object({
   password: z.string().min(6, "Kata sandi minimal 6 karakter."),
 });
 
+export const forgotPasswordSchema = z.object({
+  email: z.string().trim().email("Format email tidak valid.").transform((v) => v.toLowerCase()),
+});
+
+export const resetPasswordSchema = z
+  .object({
+    password: z.string().min(6, "Kata sandi baru minimal 6 karakter.").max(128, "Kata sandi terlalu panjang."),
+    confirmPassword: z.string().min(6, "Konfirmasi kata sandi minimal 6 karakter.").max(128),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "Konfirmasi kata sandi tidak cocok.",
+    path: ["confirmPassword"],
+  });
+
 export const registerSchema = z.object({
   name: z.string().trim().min(2, "Nama lengkap minimal 2 karakter.").max(100, "Nama terlalu panjang."),
   email: z.string().trim().email("Format email tidak valid.").transform((v) => v.toLowerCase()),
