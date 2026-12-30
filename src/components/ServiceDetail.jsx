@@ -9,7 +9,15 @@ function toWaPhone(raw) {
   return digits;
 }
 
-export default function ServiceDetail({ item, technicians = fallbackTechs, onClose, onStep, onReject, onSendToKasir }) {
+export default function ServiceDetail({
+  item,
+  technicians = fallbackTechs,
+  onClose,
+  onStep,
+  onReject,
+  onSendToKasir,
+  onCreateAccount,
+}) {
   const ref = useRef(null);
   const techList = technicians?.length ? technicians : fallbackTechs;
   const [message, setMessage] = useState("");
@@ -26,6 +34,7 @@ export default function ServiceDetail({ item, technicians = fallbackTechs, onClo
 
   const { detail, step } = item;
   const isWalkIn = (item.channel || "walk_in") === "walk_in";
+  const hasAccount = Boolean(item.hasCustomerAccount);
 
   const runAction = async (fn, successMsg = "") => {
     if (busy) return;
@@ -138,7 +147,14 @@ export default function ServiceDetail({ item, technicians = fallbackTechs, onClo
       : [["Pekerjaan", detail.work], ["Biaya", detail.cost]];
 
   const infoRows = [
-    ["Sumber", isWalkIn ? "Datang ke Toko (Manual)" : "Booking Online"],
+    [
+      "Sumber",
+      !isWalkIn
+        ? "Booking Online"
+        : hasAccount
+          ? "Datang ke Toko (Terintegrasi Akun)"
+          : "Datang ke Toko (Belum Punya Akun)",
+    ],
     ["Keluhan", detail.complaint],
     ...(detail.deliveryMethod && detail.deliveryMethod !== "Antar Sendiri ke Toko"
       ? [["Pengiriman", detail.deliveryMethod]]
@@ -280,9 +296,22 @@ export default function ServiceDetail({ item, technicians = fallbackTechs, onClo
                 {isWalkIn
                   ? confirmReject
                     ? "Yakin pelanggan menolak biaya perbaikan? Tiket akan dibatalkan dan dikeluarkan dari antrian aktif."
-                    : "Servis datang ke toko: konfirmasi biaya langsung atau via WhatsApp, lalu catat keputusan pelanggan di bawah."
+                    : hasAccount
+                      ? "Servis datang ke toko (sudah terintegrasi akun): pelanggan dapat menyetujui di aplikasi, atau catat persetujuan lisan di bawah."
+                      : "Pelanggan datang ke toko (belum punya akun): konfirmasi biaya secara lisan atau via WhatsApp, lalu catat keputusan pelanggan di bawah."
                   : "Booking servis online: keputusan setuju atau tolak otomatis dilakukan langsung oleh pelanggan di halaman Lacak Servis."}
               </p>
+            )}
+
+            {isWalkIn && !hasAccount && onCreateAccount && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onCreateAccount(item)}
+                className="service-dialog__action-btn service-dialog__action-btn--secondary service-dialog__action-btn--full"
+              >
+                Buatkan Akun Aplikasi untuk Pelanggan Ini
+              </button>
             )}
 
             {step === 4 && !onSendToKasir && (

@@ -29,6 +29,7 @@ export default function ActionList({
   canStock = true,
   onSendToKasir,
   onOpenPendingOrders,
+  onCreateAccount,
 }) {
   const [activeTab, setActiveTab] = useState("all");
 
@@ -147,6 +148,14 @@ export default function ActionList({
           onClose={() => setOpenCode(null)}
           onStep={(step, patch) => setStep(openCode, step, patch)}
           onReject={() => rejectService(openCode)}
+          onCreateAccount={
+            onCreateAccount
+              ? (ticket) => {
+                  setOpenCode(null);
+                  onCreateAccount(ticket);
+                }
+              : undefined
+          }
           onSendToKasir={
             onSendToKasir
               ? (code) => {

@@ -74,6 +74,7 @@ export function mapServiceTicketForAdmin(ticket) {
     id: ticket.id,
     code: ticket.code,
     channel: ticket.channel || "walk_in",
+    hasCustomerAccount: Boolean(ticket.customer_id),
     status: ticket.status,
     step,
     unit: ticket.unit_name,

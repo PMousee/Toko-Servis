@@ -203,3 +203,13 @@ export const saveFinancialReportSchema = z.object({
   net_amount: z.coerce.number().int(),
   payload: z.record(z.string(), z.any()).optional().default({}),
 });
+
+export const createWalkinCustomerAccountSchema = z.object({
+  full_name: z.string().trim().min(2, "Nama lengkap minimal 2 karakter.").max(120),
+  email: z.string().trim().email("Format email tidak valid.").transform((v) => v.toLowerCase()),
+  password: z.string().min(6, "Kata sandi minimal 6 karakter.").max(128, "Kata sandi terlalu panjang."),
+  phone: z.string().trim().max(30, "Nomor WhatsApp terlalu panjang.").optional().default(""),
+  address: z.string().trim().max(500).optional().default(""),
+  city: z.string().trim().max(80).optional().default("Bandung"),
+  ticket_ids: z.array(z.coerce.number().int().positive()).optional(),
+});

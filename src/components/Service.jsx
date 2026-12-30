@@ -198,7 +198,7 @@ function Intake({ onClose, onSave }) {
         <div className="modal-form__header">
           <div>
             <h2 id="intake-title" className="modal-form__title">Terima Servis</h2>
-            <p className="modal-form__note">Nomor servis dibuat otomatis</p>
+            <p className="modal-form__note">Khusus pelanggan datang ke toko (offline). Otomatis masuk daftar Pelanggan.</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Tutup" className="modal-form__close" disabled={saving}>
             <X />
@@ -252,7 +252,7 @@ function Intake({ onClose, onSave }) {
   );
 }
 
-export default function Service({ store, intake, setIntake, onMenuClick, onSendToKasir }) {
+export default function Service({ store, intake, setIntake, onMenuClick, onSendToKasir, onCreateAccount }) {
   const {
     services: list,
     warrantyClaims = [],
@@ -381,6 +381,14 @@ export default function Service({ store, intake, setIntake, onMenuClick, onSendT
           onClose={() => setOpenCode(null)}
           onStep={(step, patch) => setStep(openCode, step, patch)}
           onReject={() => rejectService(openCode)}
+          onCreateAccount={
+            onCreateAccount
+              ? (ticket) => {
+                  setOpenCode(null);
+                  onCreateAccount(ticket);
+                }
+              : undefined
+          }
           onSendToKasir={
             onSendToKasir
               ? (code) => {

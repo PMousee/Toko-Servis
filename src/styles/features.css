@@ -1335,3 +1335,104 @@
     gap: 0.25rem;
   }
 }
+
+.btn-outline-sm--accent {
+  border-color: var(--color-cyan-300);
+  color: var(--color-cyan-300);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.btn-outline-sm--accent:hover {
+  background-color: rgb(72 215 247 / 0.14);
+}
+
+.customer-name-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.customer-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  padding: 0.14rem 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.customer-badge--registered {
+  background-color: rgb(27 138 59 / 0.25);
+  border: 1px solid rgb(74 222 128 / 0.55);
+  color: #bbf7d0;
+}
+
+.customer-badge--offline {
+  background-color: rgb(217 130 0 / 0.25);
+  border: 1px solid rgb(251 191 36 / 0.6);
+  color: #fde68a;
+}
+
+.customer-account-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  border-radius: 14px;
+  border: 1px solid rgb(72 215 247 / 0.35);
+  background-color: rgb(255 255 255 / 0.05);
+  padding: 0.9rem 1rem;
+}
+
+.customer-account-box .btn-cyan {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+}
+
+.customer-account-box__ok {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #86efac;
+}
+
+.customer-account-box__hint {
+  border-radius: 10px;
+  border: 1px solid rgb(251 191 36 / 0.35);
+  background-color: rgb(217 130 0 / 0.16);
+  padding: 0.6rem 0.8rem;
+  font-size: 0.85rem;
+  color: #fef3c7;
+}
+
+.customer-pass-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.customer-pass-wrap .field-input {
+  width: 100%;
+  padding-right: 2.4rem;
+}
+
+.customer-pass-toggle {
+  position: absolute;
+  right: 0.6rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgb(255 255 255 / 0.75);
+  padding: 0.25rem;
+}
+
+.customer-pass-toggle:hover {
+  color: var(--color-white);
+}

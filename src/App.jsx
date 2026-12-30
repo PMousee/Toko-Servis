@@ -20,6 +20,7 @@ export default function App({ store, user, onLogout }) {
   const [selectedDay, setSelectedDay] = useState(today);
   const [kasirCategory, setKasirCategory] = useState("Semua");
   const [kasirServiceCodes, setKasirServiceCodes] = useState([]);
+  const [prefillAccountCustomer, setPrefillAccountCustomer] = useState(null);
 
   const role = user?.role;
   const canKasir = canAccessPage(role, "Kasir");
@@ -48,6 +49,21 @@ export default function App({ store, user, onLogout }) {
     if (!canKasir) return;
     setKasirCategory("Pesanan");
     setPage("Kasir");
+  };
+
+  const openCreateCustomerAccount = (ticket) => {
+    if (!canPelanggan || !ticket) return;
+    setPrefillAccountCustomer({
+      id: `ticket:${ticket.id}`,
+      hasAccount: false,
+      full_name: ticket.customer || "",
+      phone: ticket.detail?.phone && ticket.detail.phone !== "-" ? ticket.detail.phone : "",
+      city: "Bandung",
+      address: "",
+      ticketIds: ticket.id ? [ticket.id] : [],
+      recentServices: [{ code: ticket.code }],
+    });
+    setPage("Pelanggan");
   };
 
   return (
@@ -83,6 +99,7 @@ export default function App({ store, user, onLogout }) {
               setIntake={setIntake}
               onMenuClick={() => setMenuOpen(true)}
               onSendToKasir={canKasir ? sendServiceToKasir : undefined}
+              onCreateAccount={canPelanggan ? openCreateCustomerAccount : undefined}
             />
           </div>
         )}
@@ -93,7 +110,13 @@ export default function App({ store, user, onLogout }) {
         )}
         {canPelanggan && (
           <div hidden={activePage !== "Pelanggan"}>
-            <Pelanggan onMenuClick={() => setMenuOpen(true)} liveTick={store.liveTick} />
+            <Pelanggan
+              onMenuClick={() => setMenuOpen(true)}
+              liveTick={store.liveTick}
+              prefillAccountCustomer={prefillAccountCustomer}
+              onClearPrefill={() => setPrefillAccountCustomer(null)}
+              onAccountCreated={() => store.refresh()}
+            />
           </div>
         )}
         {canLaporan && (
@@ -132,6 +155,7 @@ export default function App({ store, user, onLogout }) {
                 canStock={canStock}
                 onSendToKasir={canKasir ? sendServiceToKasir : undefined}
                 onOpenPendingOrders={canKasir ? openPendingOrdersInKasir : undefined}
+                onCreateAccount={canPelanggan ? openCreateCustomerAccount : undefined}
               />
               <WeeklyChart sales={store.sales} selectedDay={selectedDay} onSelect={setSelectedDay} />
             </div>
