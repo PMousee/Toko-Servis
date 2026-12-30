@@ -6,6 +6,19 @@ import { categories, payMethods } from "../data.js";
 const rupiah = (n) => `RP ${Number(n || 0).toLocaleString("id-ID")}`;
 const chip = (active) => `chip-btn ${active ? "chip-btn--active" : ""}`;
 const DATE_FMT = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const PAYLATER_PROVIDERS = ["SPayLater", "Yup", "Kredivo", "Akulaku", "Home Credit", "Cicilan EDC 0%"];
+
+function buildPaymentNote(method, provider, refText) {
+  const ref = String(refText || "").trim();
+  if (method === "Cicilan") {
+    const prov = provider || PAYLATER_PROVIDERS[0];
+    return ref ? `${prov} · Ref ${ref}` : prov;
+  }
+  if (method === "Kartu Kredit") {
+    return ref ? `EDC Ref ${ref}` : "";
+  }
+  return "";
+}
 
 function ReturnModal({ sales, returns, onClose, onCreateReturn }) {
   const ref = useRef(null);
@@ -194,12 +207,16 @@ export default function Kasir({
   const [localServiceCodes, setLocalServiceCodes] = useState([]);
   const [method, setMethod] = useState("Tunai");
   const [received, setReceived] = useState("");
+  const [paylaterProvider, setPaylaterProvider] = useState(PAYLATER_PROVIDERS[0]);
+  const [paymentRef, setPaymentRef] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [message, setMessage] = useState("");
   const [paying, setPaying] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
   const [orderMethods, setOrderMethods] = useState({});
+  const [orderProviders, setOrderProviders] = useState({});
+  const [orderRefs, setOrderRefs] = useState({});
   const [resolvingOrderId, setResolvingOrderId] = useState(null);
   const [orderNotice, setOrderNotice] = useState("");
 
@@ -240,7 +257,11 @@ export default function Kasir({
     setOrderNotice("");
     try {
       const chosenMethod = orderMethods[order.id] || order.payment_method || "Transfer";
-      const res = await resolveOrder(order.id, decision, decision === "approve" ? chosenMethod : undefined);
+      const note =
+        decision === "approve"
+          ? buildPaymentNote(chosenMethod, orderProviders[order.id], orderRefs[order.id])
+          : "";
+      const res = await resolveOrder(order.id, decision, decision === "approve" ? chosenMethod : undefined, note);
       setOrderNotice(res?.message || (decision === "approve" ? "Pesanan dikonfirmasi." : "Pesanan dibatalkan."));
     } catch (err) {
       setOrderNotice(err.message || "Gagal memproses konfirmasi pesanan.");
@@ -296,6 +317,7 @@ export default function Kasir({
     setMessage("");
     try {
       const codes = serviceLines.map((s) => s.code);
+      const paymentNote = buildPaymentNote(method, paylaterProvider, paymentRef);
       const res = await checkoutKasir({
         lines,
         serviceCodes: codes,
@@ -303,15 +325,18 @@ export default function Kasir({
         amountReceived: method === "Tunai" ? received : null,
         customerName,
         customerPhone,
+        paymentNote,
       });
       const parts = [];
       if (res?.sale?.invoice_code) parts.push(`Produk (${res.sale.invoice_code})`);
       if (codes.length > 0) parts.push(`Servis ${codes.join(", ")}`);
       const changeText = method === "Tunai" ? ` Kembalian ${rupiah(paid - total)}.` : "";
-      setMessage(`Pembayaran ${method} untuk ${parts.join(" & ")} tercatat.${changeText}`);
+      const noteText = paymentNote ? ` (${paymentNote})` : "";
+      setMessage(`Pembayaran ${method}${noteText} untuk ${parts.join(" & ")} tercatat.${changeText}`);
       setCart({});
       setSelectedServiceCodes([]);
       setReceived("");
+      setPaymentRef("");
       setCustomerName("");
       setCustomerPhone("");
     } catch (err) {
@@ -442,6 +467,45 @@ export default function Kasir({
                           ))}
                         </select>
                       </label>
+                      {activeMethod === "Cicilan" && (
+                        <>
+                          <label className="kasir-order-card__method">
+                            <span>Penyedia PayLater / Leasing</span>
+                            <select
+                              disabled={busy}
+                              value={orderProviders[o.id] || PAYLATER_PROVIDERS[0]}
+                              onChange={(e) => setOrderProviders((prev) => ({ ...prev, [o.id]: e.target.value }))}
+                              className="field-input field-input--solid"
+                            >
+                              {PAYLATER_PROVIDERS.map((prov) => (
+                                <option key={prov} value={prov}>{prov}</option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="kasir-order-card__method">
+                            <span>No. Referensi (Opsional)</span>
+                            <input
+                              disabled={busy}
+                              value={orderRefs[o.id] || ""}
+                              onChange={(e) => setOrderRefs((prev) => ({ ...prev, [o.id]: e.target.value }))}
+                              placeholder="Mis. SPL-882410"
+                              className="field-input field-input--solid"
+                            />
+                          </label>
+                        </>
+                      )}
+                      {activeMethod === "Kartu Kredit" && (
+                        <label className="kasir-order-card__method">
+                          <span>No. Approval EDC (Opsional)</span>
+                          <input
+                            disabled={busy}
+                            value={orderRefs[o.id] || ""}
+                            onChange={(e) => setOrderRefs((prev) => ({ ...prev, [o.id]: e.target.value }))}
+                            placeholder="Mis. EDC-441209"
+                            className="field-input field-input--solid"
+                          />
+                        </label>
+                      )}
                       <div className="kasir-order-card__actions">
                         <button
                           type="button"
@@ -671,6 +735,53 @@ export default function Kasir({
                 className="kasir-cart__received-input"
               />
             </label>
+          )}
+          {method === "Cicilan" && (
+            <>
+              <label className="kasir-cart__received">
+                Penyedia PayLater / Leasing
+                <select
+                  value={paylaterProvider}
+                  disabled={paying}
+                  onChange={(e) => setPaylaterProvider(e.target.value)}
+                  className="kasir-cart__received-input"
+                >
+                  {PAYLATER_PROVIDERS.map((prov) => (
+                    <option key={prov} value={prov}>{prov}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="kasir-cart__received">
+                No. Referensi / Approval (Opsional)
+                <input
+                  value={paymentRef}
+                  disabled={paying}
+                  onChange={(e) => setPaymentRef(e.target.value)}
+                  placeholder="Mis. SPL-882410 / YUP-110293"
+                  className="kasir-cart__received-input"
+                />
+              </label>
+              <p className="modal-form__hint">
+                Cicilan ditangani penyedia pihak ketiga; dana dicairkan ke rekening bank toko (Kas Masuk Digital).
+              </p>
+            </>
+          )}
+          {method === "Kartu Kredit" && (
+            <>
+              <label className="kasir-cart__received">
+                No. Approval EDC / Bank (Opsional)
+                <input
+                  value={paymentRef}
+                  disabled={paying}
+                  onChange={(e) => setPaymentRef(e.target.value)}
+                  placeholder="Mis. EDC-441209"
+                  className="kasir-cart__received-input"
+                />
+              </label>
+              <p className="modal-form__hint">
+                Dana transaksi EDC dicairkan bank penerbit ke rekening bank toko (Kas Masuk Digital).
+              </p>
+            </>
           )}
           {paid < total && <p className="kasir-cart__warning">Uang kurang {rupiah(total - paid)}.</p>}
           <button type="button" onClick={pay} disabled={paying || !hasItems || paid < total} className="kasir-cart__pay">

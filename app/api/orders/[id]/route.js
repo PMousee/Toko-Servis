@@ -21,11 +21,12 @@ export async function PATCH(request, { params }) {
   const parsed = resolveOnlineOrderSchema.safeParse(body);
   if (!parsed.success) return fail(formatZodError(parsed.error), 400);
 
-  const { decision, payment_method } = parsed.data;
+  const { decision, payment_method, note } = parsed.data;
   const { data, error } = await auth.supabase.rpc("resolve_online_order", {
     p_sale_id: id,
     p_decision: decision,
     p_payment_method: payment_method || null,
+    p_note: note || "",
   });
 
   if (error) {

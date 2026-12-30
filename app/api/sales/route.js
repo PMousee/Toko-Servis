@@ -91,6 +91,7 @@ export async function POST(request) {
     p_amount_received: v.amount_received ?? null,
     p_customer_name: v.customer_name,
     p_customer_phone: v.customer_phone,
+    p_note: v.note,
   });
 
   if (error) return fail(translateDbError(error, "Gagal memproses transaksi kasir."), 400);

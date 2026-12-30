@@ -179,6 +179,7 @@ export const updateServiceSchema = z
 
 export const handoverServiceSchema = z.object({
   payment_method: paymentMethodEnum.optional().default("Tunai"),
+  note: z.string().trim().max(250).optional().default(""),
 });
 
 export const trackingDecisionSchema = z
@@ -223,6 +224,7 @@ export const createPosSaleSchema = z.object({
   amount_received: z.coerce.number().int().min(0).nullable().optional(),
   customer_name: z.string().trim().max(120).optional().default("Pelanggan Walk-in"),
   customer_phone: z.string().trim().max(30).optional().default(""),
+  note: z.string().trim().max(250).optional().default(""),
 });
 
 export const createOnlineOrderSchema = z.object({
@@ -242,6 +244,7 @@ export const createOnlineOrderSchema = z.object({
 export const resolveOnlineOrderSchema = z.object({
   decision: z.enum(["approve", "reject"]),
   payment_method: paymentMethodEnum.optional(),
+  note: z.string().trim().max(250).optional().default(""),
 });
 
 export const createReturnSchema = z.object({

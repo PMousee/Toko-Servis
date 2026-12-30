@@ -328,10 +328,15 @@ export default function useStore(user) {
     return res;
   };
 
-  const resolveOrder = async (saleId, decision, paymentMethod = undefined) => {
+  const resolveOrder = async (saleId, decision, paymentMethod = undefined, note = "") => {
+    const cleanNote = note?.trim();
     const res = await apiRequest(`/api/orders/${saleId}`, {
       method: "PATCH",
-      body: { decision, ...(paymentMethod ? { payment_method: paymentMethod } : {}) },
+      body: {
+        decision,
+        ...(paymentMethod ? { payment_method: paymentMethod } : {}),
+        ...(cleanNote ? { note: cleanNote } : {}),
+      },
     });
     await silentRefresh();
     return res;
@@ -419,9 +424,11 @@ export default function useStore(user) {
     amountReceived = null,
     customerName = "",
     customerPhone = "",
+    paymentNote = "",
   }) => {
     let saleRes = null;
     const handoverResults = [];
+    const cleanNote = paymentNote?.trim() || "";
 
     try {
       if (lines.length > 0) {
@@ -441,6 +448,7 @@ export default function useStore(user) {
               : null,
           ...(cleanName ? { customer_name: cleanName } : {}),
           ...(cleanPhone ? { customer_phone: cleanPhone } : {}),
+          ...(cleanNote ? { note: cleanNote } : {}),
         };
         saleRes = await apiRequest("/api/sales", { method: "POST", body: payload });
       }
@@ -448,7 +456,7 @@ export default function useStore(user) {
       for (const code of serviceCodes) {
         const hRes = await apiRequest(`/api/services/${encodeURIComponent(code)}/handover`, {
           method: "POST",
-          body: { payment_method: method },
+          body: { payment_method: method, ...(cleanNote ? { note: cleanNote } : {}) },
         });
         handoverResults.push(hRes);
       }

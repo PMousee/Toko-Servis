@@ -348,6 +348,12 @@
   color: rgb(255 255 255 / 0.6);
 }
 
+select.kasir-cart__received-input,
+select.kasir-cart__received-input option {
+  background-color: var(--color-brand);
+  color: var(--color-white);
+}
+
 .kasir-cart__warning {
   font-size: 0.875rem;
   color: #fff600;

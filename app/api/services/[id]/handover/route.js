@@ -19,6 +19,7 @@ export async function POST(request, { params }) {
   if (!ticket) return fail("Tiket servis tidak ditemukan.", 404);
 
   let paymentMethod = "Tunai";
+  let note = "";
   const contentLength = request.headers.get("content-length");
   if (contentLength && Number(contentLength) > 0) {
     const { data: body, error: jsonError } = await parseJson(request);
@@ -26,11 +27,13 @@ export async function POST(request, { params }) {
     const parsed = handoverServiceSchema.safeParse(body);
     if (!parsed.success) return fail(formatZodError(parsed.error), 400);
     paymentMethod = parsed.data.payment_method;
+    note = parsed.data.note || "";
   }
 
   const { data, error } = await auth.supabase.rpc("handover_service_ticket", {
     p_ticket_id: ticket.id,
     p_payment_method: paymentMethod,
+    p_note: note,
   });
 
   if (error) return fail(translateDbError(error, "Gagal memproses serah terima unit."), 400);

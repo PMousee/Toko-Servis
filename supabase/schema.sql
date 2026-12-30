@@ -1276,12 +1276,15 @@ $$;
 revoke execute on function public.create_service_ticket(text, text, text, text, public.device_type, text, text, date, text, bigint, text, text, text, text) from public, anon;
 grant execute on function public.create_service_ticket(text, text, text, text, public.device_type, text, text, date, text, bigint, text, text, text, text) to authenticated;
 
+drop function if exists public.process_pos_sale(jsonb, public.payment_method, bigint, text, text);
+
 create or replace function public.process_pos_sale(
   p_items jsonb,
   p_payment_method public.payment_method,
   p_amount_received bigint default null,
   p_customer_name text default 'Pelanggan Walk-in',
-  p_customer_phone text default ''
+  p_customer_phone text default '',
+  p_note text default ''
 )
 returns jsonb
 language plpgsql
@@ -1301,6 +1304,7 @@ declare
   v_new_stock integer;
   v_customer_id uuid := null;
   v_digits text := regexp_replace(coalesce(p_customer_phone, ''), '\D', '', 'g');
+  v_note text := trim(coalesce(p_note, ''));
 begin
   if v_uid is null or not private.can_operate_kasir() then
     raise exception 'Akses ditolak: hanya Super Admin, Admin, atau Kasir yang dapat memproses transaksi kasir.';
@@ -1331,12 +1335,13 @@ begin
 
   insert into public.sales (
     customer_id, customer_name, customer_phone, channel, delivery_method, payment_method, payment_status,
-    total_amount, amount_received, change_amount, warranty_until, created_by
+    total_amount, amount_received, change_amount, warranty_until, note, created_by
   ) values (
     v_customer_id,
     coalesce(nullif(trim(p_customer_name), ''), 'Pelanggan Walk-in'), coalesce(trim(p_customer_phone), ''),
     'kasir', 'Ambil di Toko', p_payment_method, 'paid', v_total, v_received, v_change,
-    case when v_max_warranty > 0 then now() + make_interval(months => v_max_warranty) else null end, v_uid
+    case when v_max_warranty > 0 then now() + make_interval(months => v_max_warranty) else null end,
+    v_note, v_uid
   ) returning * into v_sale;
 
   for v_item in select value from jsonb_array_elements(p_items) order by (value ->> 'product_id')::bigint loop
@@ -1360,15 +1365,16 @@ begin
   end loop;
 
   return jsonb_build_object(
-    'id', v_sale.id, 'invoice_code', v_sale.invoice_code, 'total_amount', v_sale.total_amount,
-    'amount_received', v_sale.amount_received, 'change_amount', v_sale.change_amount,
-    'payment_method', v_sale.payment_method, 'created_at', v_sale.created_at
+    'id', v_sale.id, 'invoice_code', v_sale.invoice_code, 'customer_id', v_sale.customer_id,
+    'total_amount', v_sale.total_amount, 'amount_received', v_sale.amount_received,
+    'change_amount', v_sale.change_amount, 'payment_method', v_sale.payment_method,
+    'note', v_sale.note, 'created_at', v_sale.created_at
   );
 end;
 $$;
 
-revoke execute on function public.process_pos_sale(jsonb, public.payment_method, bigint, text, text) from public, anon;
-grant execute on function public.process_pos_sale(jsonb, public.payment_method, bigint, text, text) to authenticated;
+revoke execute on function public.process_pos_sale(jsonb, public.payment_method, bigint, text, text, text) from public, anon;
+grant execute on function public.process_pos_sale(jsonb, public.payment_method, bigint, text, text, text) to authenticated;
 
 create or replace function public.create_online_order(
   p_product_id bigint,
@@ -1443,9 +1449,12 @@ $$;
 revoke execute on function public.create_online_order(bigint, integer, text, text, text, text, text) from public, anon;
 grant execute on function public.create_online_order(bigint, integer, text, text, text, text, text) to authenticated;
 
+drop function if exists public.handover_service_ticket(bigint, public.payment_method);
+
 create or replace function public.handover_service_ticket(
   p_ticket_id bigint,
-  p_payment_method public.payment_method default 'Tunai'
+  p_payment_method public.payment_method default 'Tunai',
+  p_note text default ''
 )
 returns jsonb
 language plpgsql
@@ -1457,6 +1466,7 @@ declare
   v_ticket public.service_tickets%rowtype;
   v_amount bigint;
   v_warranty timestamptz := now() + interval '30 days';
+  v_note text := trim(coalesce(p_note, ''));
 begin
   if v_uid is null or not private.can_operate_kasir() then
     raise exception 'Akses ditolak: hanya Super Admin, Admin, atau Kasir yang dapat memproses pembayaran servis.';
@@ -1481,19 +1491,20 @@ begin
   insert into public.service_status_logs (ticket_id, status, note, actor_id)
   values (
     v_ticket.id, 'diambil',
-    'Unit diserahkan ke pelanggan dan pembayaran Rp ' || v_amount || ' diterima (' || p_payment_method::text || ')',
+    'Unit diserahkan ke pelanggan dan pembayaran Rp ' || v_amount || ' diterima (' || p_payment_method::text ||
+    case when v_note <> '' then ' · ' || v_note else '' end || ')',
     v_uid
   );
 
   return jsonb_build_object(
     'id', v_ticket.id, 'code', v_ticket.code, 'status', 'diambil',
-    'amount', v_amount, 'payment_method', p_payment_method, 'warranty_until', v_warranty
+    'amount', v_amount, 'payment_method', p_payment_method, 'note', v_note, 'warranty_until', v_warranty
   );
 end;
 $$;
 
-revoke execute on function public.handover_service_ticket(bigint, public.payment_method) from public, anon;
-grant execute on function public.handover_service_ticket(bigint, public.payment_method) to authenticated;
+revoke execute on function public.handover_service_ticket(bigint, public.payment_method, text) from public, anon;
+grant execute on function public.handover_service_ticket(bigint, public.payment_method, text) to authenticated;
 
 create or replace function public.restock_product(
   p_product_id bigint,
@@ -1620,10 +1631,13 @@ $$;
 revoke execute on function public.process_sale_return(bigint, integer, text, boolean) from public, anon;
 grant execute on function public.process_sale_return(bigint, integer, text, boolean) to authenticated;
 
+drop function if exists public.resolve_online_order(bigint, text, public.payment_method);
+
 create or replace function public.resolve_online_order(
   p_sale_id bigint,
   p_decision text,
-  p_payment_method public.payment_method default null
+  p_payment_method public.payment_method default null,
+  p_note text default ''
 )
 returns jsonb
 language plpgsql
@@ -1637,6 +1651,7 @@ declare
   v_product public.products%rowtype;
   v_new_stock integer;
   v_method public.payment_method;
+  v_note text := trim(coalesce(p_note, ''));
 begin
   if v_uid is null or not private.can_operate_kasir() then
     raise exception 'Akses ditolak: hanya Super Admin, Admin, atau Kasir yang dapat mengonfirmasi pesanan.';
@@ -1680,12 +1695,17 @@ begin
 
     v_method := coalesce(p_payment_method, v_sale.payment_method, 'Transfer'::public.payment_method);
     update public.sales
-    set payment_status = 'paid', payment_method = v_method, amount_received = total_amount, change_amount = 0, updated_at = now()
+    set payment_status = 'paid',
+        payment_method = v_method,
+        note = case when v_note <> '' then v_note else note end,
+        amount_received = total_amount,
+        change_amount = 0,
+        updated_at = now()
     where id = v_sale.id;
 
     return jsonb_build_object(
       'id', v_sale.id, 'invoice_code', v_sale.invoice_code, 'payment_status', 'paid',
-      'payment_method', v_method, 'total_amount', v_sale.total_amount
+      'payment_method', v_method, 'note', v_note, 'total_amount', v_sale.total_amount
     );
   else
     update public.sales set payment_status = 'cancelled', updated_at = now() where id = v_sale.id;
@@ -1698,8 +1718,8 @@ begin
 end;
 $$;
 
-revoke execute on function public.resolve_online_order(bigint, text, public.payment_method) from public, anon;
-grant execute on function public.resolve_online_order(bigint, text, public.payment_method) to authenticated;
+revoke execute on function public.resolve_online_order(bigint, text, public.payment_method, text) from public, anon;
+grant execute on function public.resolve_online_order(bigint, text, public.payment_method, text) to authenticated;
 
 -- ============================================================================
 -- 7. SUPABASE STORAGE BUCKET & ACCESS POLICIES

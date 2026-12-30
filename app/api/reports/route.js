@@ -3,7 +3,8 @@ import { fail, formatZodError, ok, parseJson, translateDbError } from "../../../
 import { saveFinancialReportSchema } from "../../../src/lib/api/validators.js";
 
 const ALL_METHODS = ["Tunai", "QRIS", "Transfer", "Cicilan", "E-Wallet", "Kartu Kredit"];
-const DIGITAL_METHODS = new Set(["QRIS", "Transfer", "E-Wallet", "Kartu Kredit"]);
+// Third-party PayLater/Leasing (Cicilan: SPayLater, Yup, Kredivo, Home Credit, EDC 0%) & Kartu Kredit settle to store's bank account
+const DIGITAL_METHODS = new Set(["QRIS", "Transfer", "Cicilan", "E-Wallet", "Kartu Kredit"]);
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
 
 function getWibPeriodRange(period) {
@@ -141,13 +142,11 @@ export async function GET(request) {
   let cumulativeReceivables = 0;
   for (const s of allSales || []) {
     const amt = Number(s.total_amount || 0);
-    if (s.payment_method === "Cicilan") cumulativeReceivables += amt;
-    else cumulativeCashBank += amt;
+    cumulativeCashBank += amt;
   }
   for (const p of allServicePays || []) {
     const amt = Number(p.amount || 0);
-    if (p.payment_method === "Cicilan") cumulativeReceivables += amt;
-    else cumulativeCashBank += amt;
+    cumulativeCashBank += amt;
   }
   const cumulativeReturns = (allReturns || []).reduce((acc, r) => acc + Number(r.refund_amount || 0), 0);
   const netCashBank = Math.max(0, cumulativeCashBank - cumulativeReturns);

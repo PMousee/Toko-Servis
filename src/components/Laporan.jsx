@@ -106,9 +106,9 @@ export default function Laporan({ store, onMenuClick }) {
 
   const arusKasRows = [
     ["Kas Masuk Tunai (Produk & Servis)", cf.cashInTunai],
-    ["Kas Masuk Digital (QRIS/Transfer/E-Wallet/Kartu)", cf.cashInDigital],
+    ["Kas Masuk Digital / Bank (QRIS, Transfer, PayLater, E-Wallet, Kartu)", cf.cashInDigital],
     ["Total Arus Kas Masuk", cf.totalCashIn],
-    ["Piutang Penjualan Cicilan (Belum Masuk Kas)", cf.creditPending],
+    ...(cf.creditPending > 0 ? [["Piutang Penjualan Belum Cair", cf.creditPending]] : []),
     ["Kas Keluar Retur / Refund", -cf.cashOutReturns],
     ["Kas Keluar Harga Pokok / Pembelian", -cf.cashOutCogs],
     ["Kas Keluar Biaya Operasional", -cf.cashOutOperational],
@@ -117,8 +117,8 @@ export default function Laporan({ store, onMenuClick }) {
   ];
 
   const neracaRows = [
-    ["Aset — Kas & Bank", bs.cashAndBank],
-    ["Aset — Piutang Usaha (Cicilan)", bs.receivables],
+    ["Aset — Kas & Bank (Tunai, Transfer, PayLater & EDC)", bs.cashAndBank],
+    ["Aset — Piutang Usaha", bs.receivables],
     ["Aset — Persediaan Barang (Stok)", bs.inventoryValue],
     ["Total Aset", bs.totalAssets],
     ["Kewajiban / Utang Usaha", bs.totalLiabilities],
