@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { apiRequest } from "./lib/api/client.js";
+import { isStaffRole } from "./lib/roles.js";
 import { technicians as defaultTechnicians } from "./data.js";
 
 const DAYS = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
@@ -40,7 +41,7 @@ export default function useStore(user) {
 
   const userId = user?.id || null;
   const userRole = user?.role || null;
-  const isStaff = userRole === "admin" || userRole === "teknisi";
+  const isStaff = isStaffRole(userRole);
 
   const fetchStoreData = useCallback(async () => {
     const requests = [

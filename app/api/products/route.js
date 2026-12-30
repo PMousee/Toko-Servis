@@ -1,4 +1,4 @@
-import { requireAuth, requireStaff } from "../../../src/lib/api/auth.js";
+import { requireAuth, requireKasirOrAdmin } from "../../../src/lib/api/auth.js";
 import { fail, formatZodError, ok, parseJson, translateDbError } from "../../../src/lib/api/http.js";
 import { mapProductForFrontend } from "../../../src/lib/api/mappers.js";
 import { createProductSchema } from "../../../src/lib/api/validators.js";
@@ -40,7 +40,7 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
-  const auth = await requireStaff();
+  const auth = await requireKasirOrAdmin();
   if (auth.errorResponse) return auth.errorResponse;
 
   const { data: body, error: jsonError } = await parseJson(request);

@@ -1,4 +1,5 @@
 import { requireAuth } from "../../../src/lib/api/auth.js";
+import { isStaffRole } from "../../../src/lib/roles.js";
 import { fail, formatZodError, ok, parseJson, translateDbError } from "../../../src/lib/api/http.js";
 import { mapServiceTicketForAdmin } from "../../../src/lib/api/mappers.js";
 import { createServiceSchema } from "../../../src/lib/api/validators.js";
@@ -7,7 +8,7 @@ export async function GET(request) {
   const auth = await requireAuth();
   if (auth.errorResponse) return auth.errorResponse;
 
-  const isStaff = ["admin", "teknisi"].includes(auth.profile.role);
+  const isStaff = isStaffRole(auth.profile.role);
   const includeClosed = request.nextUrl.searchParams.get("includeClosed") === "true";
 
   let query = auth.supabase
@@ -41,6 +42,9 @@ export async function GET(request) {
 export async function POST(request) {
   const auth = await requireAuth();
   if (auth.errorResponse) return auth.errorResponse;
+  if (auth.profile.role === "kasir") {
+    return fail("Akses ditolak: menu terima servis hanya untuk Super Admin, Admin, atau Teknisi.", 403);
+  }
 
   const { data: body, error: jsonError } = await parseJson(request);
   if (jsonError) return fail(jsonError, 400);

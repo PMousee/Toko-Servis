@@ -1,4 +1,4 @@
-import { requireAdmin, requireAuth, requireStaff } from "../../../../src/lib/api/auth.js";
+import { requireAdmin, requireAuth, requireTeknisiOrAdmin } from "../../../../src/lib/api/auth.js";
 import { fail, formatZodError, ok, parseJson, translateDbError } from "../../../../src/lib/api/http.js";
 import { mapServiceTicketForAdmin, STEP_TO_STATUS } from "../../../../src/lib/api/mappers.js";
 import { updateServiceSchema } from "../../../../src/lib/api/validators.js";
@@ -23,7 +23,7 @@ export async function GET(_request, { params }) {
 }
 
 export async function PATCH(request, { params }) {
-  const auth = await requireStaff();
+  const auth = await requireTeknisiOrAdmin();
   if (auth.errorResponse) return auth.errorResponse;
 
   const { id } = await params;

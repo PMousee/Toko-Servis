@@ -103,7 +103,7 @@ function Modal({ title, note, onClose, onSubmit, children }) {
   );
 }
 
-export default function Stock({ store, onMenuClick }) {
+export default function Stock({ store, canDelete = true, onMenuClick }) {
   const { products: items, uploadProductPhoto, createProduct, restockProduct, updateProduct, deleteProduct } = store;
   const [filter, setFilter] = useState("Semua");
   const [query, setQuery] = useState("");
@@ -196,7 +196,9 @@ export default function Stock({ store, onMenuClick }) {
                   <div className="stock-item__actions">
                     <button type="button" onClick={() => openModal({ kind: "in", item: i })} className="btn-outline-sm">Stok Masuk</button>
                     <button type="button" onClick={() => openModal({ kind: "edit", item: i })} className="btn-outline-sm">Ubah Harga</button>
-                    <button type="button" onClick={() => openModal({ kind: "delete", item: i })} className="btn-outline-sm btn-outline-sm--danger">Hapus</button>
+                    {canDelete && (
+                      <button type="button" onClick={() => openModal({ kind: "delete", item: i })} className="btn-outline-sm btn-outline-sm--danger">Hapus</button>
+                    )}
                   </div>
                   <p className="stock-item__price">Harga Jual RP {i.price.toLocaleString("id-ID")}</p>
                 </div>

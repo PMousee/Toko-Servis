@@ -9,7 +9,7 @@ function toWaPhone(raw) {
   return digits;
 }
 
-export default function ServiceDetail({ item, technicians = fallbackTechs, onClose, onStep, onHandover, onSendToKasir }) {
+export default function ServiceDetail({ item, technicians = fallbackTechs, onClose, onStep, onSendToKasir }) {
   const ref = useRef(null);
   const techList = technicians?.length ? technicians : fallbackTechs;
   const [message, setMessage] = useState("");
@@ -81,15 +81,13 @@ export default function ServiceDetail({ item, technicians = fallbackTechs, onClo
     4: [
       [
         "Hubungi Pelanggan",
-        "secondary",
+        onSendToKasir ? "secondary" : "secondary full",
         () =>
           openWhatsApp(
             `Halo ${item.customer}, unit ${item.unit} (${item.code}) sudah selesai diperbaiki dan siap diambil. Silakan bayar di kasir NexService, Jl. Braga No.50. Total tagihan: ${detail.cost}.`,
           ),
       ],
-      onSendToKasir
-        ? ["Serahkan di Kasir", "primary", () => onSendToKasir(item.code)]
-        : ["Serahkan unit dan bayar", "primary", () => runAction(() => onHandover())],
+      ...(onSendToKasir ? [["Serahkan di Kasir", "primary", () => onSendToKasir(item.code)]] : []),
     ],
   }[step] || [];
 
@@ -239,6 +237,12 @@ export default function ServiceDetail({ item, technicians = fallbackTechs, onClo
             {step === 2 && (
               <p className="service-dialog__sub">
                 Menunggu pelanggan menyetujui atau menolak biaya melalui halaman Lacak Servis.
+              </p>
+            )}
+
+            {step === 4 && !onSendToKasir && (
+              <p className="service-dialog__sub">
+                Unit sudah masuk ke daftar Servis di Kasir untuk proses pembayaran &amp; serah terima.
               </p>
             )}
 

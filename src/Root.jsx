@@ -5,6 +5,7 @@ import Beranda from "./pelanggan/Beranda.jsx";
 import Login from "./components/Login.jsx";
 import useStore from "./store.js";
 import { apiRequest } from "./lib/api/client.js";
+import { ALL_ROLES, isStaffRole } from "./lib/roles.js";
 
 export default function Root() {
   const [user, setUser] = useState(null);
@@ -18,7 +19,7 @@ export default function Root() {
       .then((res) => {
         if (!active) return;
         const current = res?.user;
-        if (current && ["admin", "teknisi", "pelanggan"].includes(current.role)) {
+        if (current && ALL_ROLES.includes(current.role)) {
           setUser(current);
         } else {
           setUser(null);
@@ -79,7 +80,7 @@ export default function Root() {
 
   if (!ready) return <main className="loading-screen">Memuat akun...</main>;
   if (!user) return <Login onLogin={authenticate} onRegister={register} />;
-  if (user.role === "admin" || user.role === "teknisi") {
+  if (isStaffRole(user.role)) {
     return <App store={store} user={user} onLogout={signOut} />;
   }
   return <Beranda store={store} user={user} onLogout={signOut} />;

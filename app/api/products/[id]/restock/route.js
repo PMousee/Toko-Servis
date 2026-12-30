@@ -1,10 +1,10 @@
-import { requireStaff } from "../../../../../src/lib/api/auth.js";
+import { requireKasirOrAdmin } from "../../../../../src/lib/api/auth.js";
 import { fail, formatZodError, ok, parseJson, translateDbError } from "../../../../../src/lib/api/http.js";
 import { mapProductForFrontend } from "../../../../../src/lib/api/mappers.js";
 import { restockSchema } from "../../../../../src/lib/api/validators.js";
 
 export async function POST(request, { params }) {
-  const auth = await requireStaff();
+  const auth = await requireKasirOrAdmin();
   if (auth.errorResponse) return auth.errorResponse;
 
   const { id: rawId } = await params;

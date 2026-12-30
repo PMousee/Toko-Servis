@@ -11,7 +11,7 @@ create schema if not exists private;
 do $$
 begin
   if not exists (select 1 from pg_type where typname = 'user_role') then
-    create type public.user_role as enum ('admin', 'teknisi', 'pelanggan');
+    create type public.user_role as enum ('super_admin', 'admin', 'kasir', 'teknisi', 'pelanggan');
   end if;
   if not exists (select 1 from pg_type where typname = 'product_category') then
     create type public.product_category as enum ('HP', 'Laptop', 'Aksesoris', 'Sparepart');
@@ -269,6 +269,21 @@ begin
 end;
 $$;
 
+create or replace function private.is_super_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.profiles
+    where id = (select auth.uid())
+      and role = 'super_admin'
+  );
+$$;
+
 create or replace function private.is_admin()
 returns boolean
 language sql
@@ -280,7 +295,7 @@ as $$
     select 1
     from public.profiles
     where id = (select auth.uid())
-      and role = 'admin'
+      and role in ('super_admin', 'admin')
   );
 $$;
 
@@ -295,7 +310,37 @@ as $$
     select 1
     from public.profiles
     where id = (select auth.uid())
-      and role in ('admin', 'teknisi')
+      and role in ('super_admin', 'admin', 'kasir', 'teknisi')
+  );
+$$;
+
+create or replace function private.can_operate_kasir()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.profiles
+    where id = (select auth.uid())
+      and role in ('super_admin', 'admin', 'kasir')
+  );
+$$;
+
+create or replace function private.can_manage_service()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.profiles
+    where id = (select auth.uid())
+      and role in ('super_admin', 'admin', 'teknisi')
   );
 $$;
 
@@ -310,7 +355,7 @@ declare
   v_raw_role text;
 begin
   v_raw_role := coalesce(new.raw_app_meta_data ->> 'role', '');
-  if v_raw_role in ('admin', 'teknisi', 'pelanggan') then
+  if v_raw_role in ('super_admin', 'admin', 'kasir', 'teknisi', 'pelanggan') then
     v_role := v_raw_role::public.user_role;
   end if;
 
@@ -339,9 +384,13 @@ set search_path = ''
 as $$
 begin
   if new.role is distinct from old.role then
-    if current_user not in ('postgres', 'supabase_admin', 'service_role')
-       and not private.is_admin() then
-      raise exception 'Tidak diizinkan mengubah role akun.';
+    if current_user not in ('postgres', 'supabase_admin', 'service_role') then
+      if not private.is_admin() then
+        raise exception 'Tidak diizinkan mengubah role akun.';
+      end if;
+      if (old.role = 'super_admin' or new.role = 'super_admin') and not private.is_super_admin() then
+        raise exception 'Hanya Super Admin yang dapat mengubah role Super Admin.';
+      end if;
     end if;
   end if;
   return new;
@@ -349,10 +398,16 @@ end;
 $$;
 
 grant usage on schema private to authenticated;
+revoke execute on function private.is_super_admin() from public, anon;
 revoke execute on function private.is_admin() from public, anon;
 revoke execute on function private.is_staff() from public, anon;
+revoke execute on function private.can_operate_kasir() from public, anon;
+revoke execute on function private.can_manage_service() from public, anon;
+grant execute on function private.is_super_admin() to authenticated;
 grant execute on function private.is_admin() to authenticated;
 grant execute on function private.is_staff() to authenticated;
+grant execute on function private.can_operate_kasir() to authenticated;
+grant execute on function private.can_manage_service() to authenticated;
 
 drop trigger if exists trg_profiles_updated_at on public.profiles;
 create trigger trg_profiles_updated_at before update on public.profiles
@@ -805,11 +860,14 @@ declare
   v_ticket public.service_tickets%rowtype;
 begin
   if v_uid is null then raise exception 'Silakan login terlebih dahulu.'; end if;
+  if exists (select 1 from public.profiles where id = v_uid and role = 'kasir') then
+    raise exception 'Akses ditolak: kasir tidak dapat membuat tiket servis.';
+  end if;
   if trim(coalesce(p_customer_name, '')) = '' or trim(coalesce(p_unit_name, '')) = '' or trim(coalesce(p_complaint, '')) = '' then
     raise exception 'Nama pelanggan, perangkat, dan keluhan wajib diisi.';
   end if;
 
-  v_is_staff := private.is_staff();
+  v_is_staff := private.can_manage_service();
   if not v_is_staff then
     v_customer_id := v_uid;
     if trim(coalesce(p_customer_phone, '')) <> '' then
@@ -879,8 +937,8 @@ declare
   v_max_warranty integer := 0;
   v_new_stock integer;
 begin
-  if v_uid is null or not private.is_staff() then
-    raise exception 'Akses ditolak: hanya admin/staf yang dapat memproses transaksi kasir.';
+  if v_uid is null or not private.can_operate_kasir() then
+    raise exception 'Akses ditolak: hanya Super Admin, Admin, atau Kasir yang dapat memproses transaksi kasir.';
   end if;
   if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then
     raise exception 'Keranjang belanja tidak boleh kosong.';
@@ -1024,7 +1082,9 @@ declare
   v_amount bigint;
   v_warranty timestamptz := now() + interval '30 days';
 begin
-  if v_uid is null or not private.is_staff() then raise exception 'Akses ditolak.'; end if;
+  if v_uid is null or not private.can_operate_kasir() then
+    raise exception 'Akses ditolak: hanya Super Admin, Admin, atau Kasir yang dapat memproses pembayaran servis.';
+  end if;
   select * into v_ticket from public.service_tickets where id = p_ticket_id for update;
   if not found then raise exception 'Tiket servis tidak ditemukan.'; end if;
   if v_ticket.status = 'diambil' then raise exception 'Unit sudah diserahkan sebelumnya.'; end if;
@@ -1074,7 +1134,9 @@ declare
   v_product public.products%rowtype;
   v_new_stock integer;
 begin
-  if v_uid is null or not private.is_staff() then raise exception 'Akses ditolak.'; end if;
+  if v_uid is null or not private.can_operate_kasir() then
+    raise exception 'Akses ditolak: hanya Super Admin, Admin, atau Kasir yang dapat menambah stok.';
+  end if;
   if p_amount is null or p_amount <= 0 then raise exception 'Jumlah stok masuk harus lebih dari 0.'; end if;
 
   select * into v_product from public.products where id = p_product_id for update;

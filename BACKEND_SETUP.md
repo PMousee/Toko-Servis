@@ -15,14 +15,17 @@ Dokumentasi lengkap arsitektur backend, setup database Supabase, autentikasi & s
 
 ---
 
-## 2. Akun Demo Default
+## 2. Akun Staff & Demo Default
 
-Seed data (`supabase/seed.sql`) sudah menyertakan dua akun siap pakai:
+Aplikasi menyediakan 5 peran (RBAC) dengan akun siap pakai berikut:
 
-| Peran | Email | Kata Sandi | Hak Akses |
-| --- | --- | --- | --- |
-| **Admin** | `admin@nexservice.id` | `admin123` | Dashboard KPI, Kasir POS, Antrian & Update Servis, Manajemen Stok Produk, Laporan Laba Rugi, Data Pelanggan |
-| **Pelanggan** | `dimas@nexservice.id` | `pelanggan123` | Beranda, Katalog & Pembelian Produk, Booking Servis Online, Lacak & Persetujuan Biaya Servis, Akun & Riwayat |
+| Peran | Role DB | Email | Kata Sandi | Hak Akses |
+| --- | --- | --- | --- | --- |
+| **Super Admin (Developer Web)** | `super_admin` | `superadmin@nexservice.id` | `superadmin123` | Akses penuh: DashBoard, Kasir, Service, Stock (termasuk hapus), Laporan, Data Pelanggan, pengelolaan peran |
+| **Admin** | `admin` | `admin@nexservice.id` | `admin123` | Akses penuh operasional toko: DashBoard, Kasir, Service, Stock, Laporan, Data Pelanggan |
+| **Kasir** | `kasir` | `kasir@nexservice.id` | `kasir123` | Hanya **DashBoard**, **Kasir** (produk & pembayaran servis siap diambil), dan **Stock** (tambah/edit/restock) |
+| **Teknisi** | `teknisi` | `teknisi@nexservice.id` | `teknisi123` | Hanya **DashBoard** dan **Service** (terima servis, diagnosa, update progres sampai siap diambil) |
+| **Pelanggan** | `pelanggan` | `dimas@nexservice.id` | `pelanggan123` | Portal Pelanggan: Beranda, Katalog & Pembelian Produk, Booking Servis Online, Lacak & Persetujuan Biaya Servis, Akun & Riwayat |
 
 > Pelanggan baru juga dapat mendaftar sendiri melalui menu **Daftar** di halaman Login, lalu langsung **Masuk** menggunakan akun yang baru dibuat.
 

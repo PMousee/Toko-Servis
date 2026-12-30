@@ -22,16 +22,22 @@ function FilterChip({ label, active, onClick }) {
   );
 }
 
-export default function ActionList({ store, onSendToKasir }) {
+export default function ActionList({ store, canKasir = true, canService = true, canStock = true, onSendToKasir }) {
   const [activeTab, setActiveTab] = useState("all");
 
   const [openCode, setOpenCode] = useState(null);
   const [page, setPage] = useState(1);
-  const { services, products, technicians, setStep, removeService } = store;
+  const { services, products, technicians, setStep } = store;
+
+  const visibleTabs = actionTabs.filter((tab) => {
+    if (tab.id === "service") return canService;
+    if (tab.id === "stock") return canStock;
+    return true;
+  });
 
   const labels = { 2: "Menunggu Persetujuan Biaya", 3: "Sedang Dikerjakan", 4: "Siap Diambil" };
   const list = services
-    .filter((s) => s.step >= 2 && s.step <= 4)
+    .filter((s) => (canService ? s.step >= 2 && s.step <= 4 : s.step === 4))
     .sort((a, b) => a.step - b.step)
     .map((s) => ({
       id: s.code,
@@ -40,7 +46,7 @@ export default function ActionList({ store, onSendToKasir }) {
       title: `${s.code} | ${s.unit} ${labels[s.step]}`,
       note: `${s.detail.cost}, Pelanggan ${s.customer}${s.waiting ? `, Sudah ${s.waiting}` : ""}`,
     }));
-  const low = products.filter((p) => p.stock <= 5);
+  const low = canStock ? products.filter((p) => p.stock <= 5) : [];
   if (low.length) {
     const empty = low.filter((p) => p.stock === 0).length;
     list.splice(5, 0, {
@@ -50,22 +56,32 @@ export default function ActionList({ store, onSendToKasir }) {
     });
   }
 
-  const filtered = activeTab === "all" ? list : list.filter((item) => item.type === activeTab);
+  const effectiveTab = visibleTabs.some((t) => t.id === activeTab) ? activeTab : "all";
+  const filtered = effectiveTab === "all" ? list : list.filter((item) => item.type === effectiveTab);
   const pages = Math.max(1, Math.ceil(filtered.length / 6));
   const current = Math.min(page, pages);
   const items = filtered.slice((current - 1) * 6, current * 6);
-  const opened = services.find((s) => s.code === openCode);
+  const opened = canService ? services.find((s) => s.code === openCode) : null;
+
+  const handleItemClick = (item) => {
+    if (item.type === "stock") return;
+    if (!canService && item.type === "ready" && canKasir && onSendToKasir) {
+      onSendToKasir(item.id);
+      return;
+    }
+    if (canService) setOpenCode(item.id);
+  };
 
   return (
     <Card className="action-list">
       <h2 className="action-list__title">Perlu Tindakan</h2>
 
       <div className="action-list__tabs">
-        {actionTabs.map((tab) => (
+        {visibleTabs.map((tab) => (
           <FilterChip
             key={tab.id}
             label={tab.label}
-            active={activeTab === tab.id}
+            active={effectiveTab === tab.id}
             onClick={() => { setActiveTab(tab.id); setPage(1); }}
           />
         ))}
@@ -76,7 +92,7 @@ export default function ActionList({ store, onSendToKasir }) {
           <li key={item.id} className="action-list__row">
             <button
               type="button"
-              onClick={() => item.type !== "stock" && setOpenCode(item.id)}
+              onClick={() => handleItemClick(item)}
               className="action-list__btn"
             >
               <span className={`action-list__dot ${toneClass[item.tone]}`} />
@@ -103,10 +119,6 @@ export default function ActionList({ store, onSendToKasir }) {
           technicians={technicians}
           onClose={() => setOpenCode(null)}
           onStep={(step, patch) => setStep(openCode, step, patch)}
-          onHandover={async () => {
-            await removeService(openCode);
-            setOpenCode(null);
-          }}
           onSendToKasir={
             onSendToKasir
               ? (code) => {

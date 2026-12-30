@@ -1,5 +1,6 @@
 import { BarChart3, LayoutDashboard, Package, ShoppingCart, Wrench } from "lucide-react";
 import Logo from "./Logo.jsx";
+import { canAccessPage, ROLE_LABELS } from "../lib/roles.js";
 
 const navItems = [
   { label: "DashBoard", icon: LayoutDashboard },
@@ -23,6 +24,9 @@ function NavButton({ label, icon: Icon, active, onClick }) {
 }
 
 export default function Sidebar({ user, isOpen, onClose, page, onNavigate, onLogout }) {
+  const allowedNavItems = navItems.filter((item) => canAccessPage(user?.role, item.label));
+  const roleLabel = ROLE_LABELS[user?.role] || "Staff";
+
   return (
     <>
       {/* Overlay (mobile) */}
@@ -46,19 +50,20 @@ export default function Sidebar({ user, isOpen, onClose, page, onNavigate, onLog
 
         {/* Navigasi */}
         <nav className="sidebar__nav">
-          {navItems.map((item) => (
+          {allowedNavItems.map((item) => (
             <NavButton
               key={item.label}
               {...item}
               active={page === item.label}
-              onClick={() => ["DashBoard", "Kasir", "Service", "Stock", "Laporan"].includes(item.label) && onNavigate(item.label)}
+              onClick={() => onNavigate(item.label)}
             />
           ))}
         </nav>
 
-        {/* Kasir yang login */}
+        {/* Akun yang login */}
         <div className="sidebar__footer">
-          <p>Masuk Sebagai {user?.name || "Admin"}</p>
+          <p>Masuk Sebagai {user?.name || roleLabel}</p>
+          <p style={{ fontSize: "0.75rem", opacity: 0.75, marginTop: "0.15rem" }}>{roleLabel}</p>
           <button type="button" onClick={onLogout} className="sidebar__logout">Keluar</button>
         </div>
       </aside>

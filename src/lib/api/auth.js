@@ -1,4 +1,5 @@
 import { createClient } from "../supabase/server.js";
+import { ADMIN_ROLES, KASIR_ROLES, normalizeRole, SERVICE_ROLES, STAFF_ROLES } from "../roles.js";
 import { fail } from "./http.js";
 
 export async function getAuthContext() {
@@ -24,7 +25,7 @@ export async function getAuthContext() {
     email: user.email || "",
     phone: user.user_metadata?.phone || "",
     city: "Bandung",
-    role: user.app_metadata?.role === "admin" ? "admin" : user.app_metadata?.role === "teknisi" ? "teknisi" : "pelanggan",
+    role: normalizeRole(user.app_metadata?.role),
   };
 
   return { supabase, user, profile: resolvedProfile };
@@ -38,20 +39,27 @@ export async function requireAuth() {
   return { ...ctx, errorResponse: null };
 }
 
-export async function requireStaff() {
+export async function requireRoles(allowedRoles, errorMessage = "Akses ditolak untuk peran akun Anda.") {
   const ctx = await requireAuth();
   if (ctx.errorResponse) return ctx;
-  if (!["admin", "teknisi"].includes(ctx.profile.role)) {
-    return { errorResponse: fail("Akses ditolak: khusus admin atau teknisi.", 403) };
+  if (!allowedRoles.includes(ctx.profile.role)) {
+    return { errorResponse: fail(errorMessage, 403) };
   }
   return ctx;
 }
 
+export async function requireStaff() {
+  return requireRoles(STAFF_ROLES, "Akses ditolak: khusus staf NexService.");
+}
+
 export async function requireAdmin() {
-  const ctx = await requireAuth();
-  if (ctx.errorResponse) return ctx;
-  if (ctx.profile.role !== "admin") {
-    return { errorResponse: fail("Akses ditolak: khusus admin.", 403) };
-  }
-  return ctx;
+  return requireRoles(ADMIN_ROLES, "Akses ditolak: khusus Super Admin atau Admin.");
+}
+
+export async function requireKasirOrAdmin() {
+  return requireRoles(KASIR_ROLES, "Akses ditolak: khusus Super Admin, Admin, atau Kasir.");
+}
+
+export async function requireTeknisiOrAdmin() {
+  return requireRoles(SERVICE_ROLES, "Akses ditolak: khusus Super Admin, Admin, atau Teknisi.");
 }

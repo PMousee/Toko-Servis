@@ -26,22 +26,26 @@ export default function Header({ onMenuClick, onNewSale, onNewService }) {
       </div>
 
       <div className="dash-header__actions">
-        <button
-          type="button"
-          onClick={onNewService}
-          className="dash-header__btn dash-header__btn--service"
-        >
-          <Wrench className="dash-header__btn-icon" strokeWidth={1.6} />
-          Terima Service
-        </button>
-        <button
-          type="button"
-          onClick={onNewSale}
-          className="dash-header__btn dash-header__btn--sale"
-        >
-          <CirclePlus className="dash-header__btn-icon" strokeWidth={1.6} />
-          Transaksi Baru
-        </button>
+        {onNewService && (
+          <button
+            type="button"
+            onClick={onNewService}
+            className="dash-header__btn dash-header__btn--service"
+          >
+            <Wrench className="dash-header__btn-icon" strokeWidth={1.6} />
+            Terima Service
+          </button>
+        )}
+        {onNewSale && (
+          <button
+            type="button"
+            onClick={onNewSale}
+            className="dash-header__btn dash-header__btn--sale"
+          >
+            <CirclePlus className="dash-header__btn-icon" strokeWidth={1.6} />
+            Transaksi Baru
+          </button>
+        )}
       </div>
     </header>
   );

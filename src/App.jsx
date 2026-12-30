@@ -4,6 +4,7 @@ import Service from "./components/Service.jsx";
 import Stock from "./components/Stock.jsx";
 import Laporan from "./components/Laporan.jsx";
 import { today } from "./store.js";
+import { canAccessPage, isAdminRole } from "./lib/roles.js";
 import Sidebar from "./components/Sidebar.jsx";
 import Header from "./components/Header.jsx";
 import StatsBar from "./components/StatsBar.jsx";
@@ -19,7 +20,23 @@ export default function App({ store, user, onLogout }) {
   const [kasirCategory, setKasirCategory] = useState("Semua");
   const [kasirServiceCodes, setKasirServiceCodes] = useState([]);
 
+  const role = user?.role;
+  const canKasir = canAccessPage(role, "Kasir");
+  const canService = canAccessPage(role, "Service");
+  const canStock = canAccessPage(role, "Stock");
+  const canLaporan = canAccessPage(role, "Laporan");
+  const canDeleteStock = isAdminRole(role);
+
+  const activePage = canAccessPage(role, page) ? page : "DashBoard";
+
+  const navigate = (next) => {
+    if (!canAccessPage(role, next)) return;
+    setPage(next);
+    setMenuOpen(false);
+  };
+
   const sendServiceToKasir = (code) => {
+    if (!canKasir) return;
     setKasirCategory("Servis");
     setKasirServiceCodes((prev) => (prev.includes(code) ? prev : [...prev, code]));
     setPage("Kasir");
@@ -32,57 +49,76 @@ export default function App({ store, user, onLogout }) {
         onLogout={onLogout}
         isOpen={menuOpen}
         onClose={() => setMenuOpen(false)}
-        page={page}
-        onNavigate={(next) => {
-          setPage(next);
-          setMenuOpen(false);
-        }}
+        page={activePage}
+        onNavigate={navigate}
       />
 
       <main className="admin-main">
         {/* Disembunyikan, bukan dilepas, supaya keranjang dan status tidak hilang */}
-        <div hidden={page !== "Kasir"}>
-          <Kasir
-            store={store}
-            onMenuClick={() => setMenuOpen(true)}
-            category={kasirCategory}
-            setCategory={setKasirCategory}
-            selectedServiceCodes={kasirServiceCodes}
-            setSelectedServiceCodes={setKasirServiceCodes}
-          />
-        </div>
-        <div hidden={page !== "Service"}>
-          <Service
-            store={store}
-            intake={intake}
-            setIntake={setIntake}
-            onMenuClick={() => setMenuOpen(true)}
-            onSendToKasir={sendServiceToKasir}
-          />
-        </div>
-        <div hidden={page !== "Stock"}>
-          <Stock store={store} onMenuClick={() => setMenuOpen(true)} />
-        </div>
-        <div hidden={page !== "Laporan"}>
-          <Laporan store={store} onMenuClick={() => setMenuOpen(true)} />
-        </div>
-        <div hidden={page !== "DashBoard"}>
+        {canKasir && (
+          <div hidden={activePage !== "Kasir"}>
+            <Kasir
+              store={store}
+              onMenuClick={() => setMenuOpen(true)}
+              category={kasirCategory}
+              setCategory={setKasirCategory}
+              selectedServiceCodes={kasirServiceCodes}
+              setSelectedServiceCodes={setKasirServiceCodes}
+            />
+          </div>
+        )}
+        {canService && (
+          <div hidden={activePage !== "Service"}>
+            <Service
+              store={store}
+              intake={intake}
+              setIntake={setIntake}
+              onMenuClick={() => setMenuOpen(true)}
+              onSendToKasir={canKasir ? sendServiceToKasir : undefined}
+            />
+          </div>
+        )}
+        {canStock && (
+          <div hidden={activePage !== "Stock"}>
+            <Stock store={store} canDelete={canDeleteStock} onMenuClick={() => setMenuOpen(true)} />
+          </div>
+        )}
+        {canLaporan && (
+          <div hidden={activePage !== "Laporan"}>
+            <Laporan store={store} onMenuClick={() => setMenuOpen(true)} />
+          </div>
+        )}
+        <div hidden={activePage !== "DashBoard"}>
           <div className="dashboard-container">
             <Header
               onMenuClick={() => setMenuOpen(true)}
-              onNewSale={() => {
-                setKasirCategory("Semua");
-                setPage("Kasir");
-              }}
-              onNewService={() => {
-                setPage("Service");
-                setIntake(true);
-              }}
+              onNewSale={
+                canKasir
+                  ? () => {
+                      setKasirCategory("Semua");
+                      setPage("Kasir");
+                    }
+                  : undefined
+              }
+              onNewService={
+                canService
+                  ? () => {
+                      setPage("Service");
+                      setIntake(true);
+                    }
+                  : undefined
+              }
             />
             <StatsBar store={store} />
 
             <div className="dashboard-mid-grid">
-              <ActionList store={store} onSendToKasir={sendServiceToKasir} />
+              <ActionList
+                store={store}
+                canKasir={canKasir}
+                canService={canService}
+                canStock={canStock}
+                onSendToKasir={canKasir ? sendServiceToKasir : undefined}
+              />
               <WeeklyChart sales={store.sales} selectedDay={selectedDay} onSelect={setSelectedDay} />
             </div>
 

@@ -1,4 +1,5 @@
 import { createClient } from "../../../../src/lib/supabase/server.js";
+import { normalizeRole } from "../../../../src/lib/roles.js";
 import { fail, formatZodError, ok, parseJson, translateDbError } from "../../../../src/lib/api/http.js";
 import { loginSchema } from "../../../../src/lib/api/validators.js";
 
@@ -32,13 +33,7 @@ export async function POST(request) {
       email: profile?.email || data.user.email || email,
       phone: profile?.phone || data.user.user_metadata?.phone || "",
       city: profile?.city || "Bandung",
-      role:
-        profile?.role ||
-        (data.user.app_metadata?.role === "admin"
-          ? "admin"
-          : data.user.app_metadata?.role === "teknisi"
-            ? "teknisi"
-            : "pelanggan"),
+      role: profile?.role || normalizeRole(data.user.app_metadata?.role),
     };
 
     return ok({ user, message: "Berhasil masuk." });

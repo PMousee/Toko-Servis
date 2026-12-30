@@ -1,8 +1,8 @@
-import { requireStaff } from "../../../src/lib/api/auth.js";
+import { requireAdmin } from "../../../src/lib/api/auth.js";
 import { fail, ok, translateDbError } from "../../../src/lib/api/http.js";
 
 export async function GET(request) {
-  const auth = await requireStaff();
+  const auth = await requireAdmin();
   if (auth.errorResponse) return auth.errorResponse;
 
   const period = request.nextUrl.searchParams.get("period") || "today";
