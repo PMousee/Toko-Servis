@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Menu, Minus, Plus, RotateCcw, X } from "lucide-react";
+import { Check, Menu, Minus, Plus, RotateCcw, X } from "lucide-react";
 import Card from "./Card.jsx";
 import { categories, payMethods } from "../data.js";
 
@@ -155,7 +155,7 @@ export default function Kasir({
   selectedServiceCodes: controlledServiceCodes,
   setSelectedServiceCodes: setControlledServiceCodes,
 }) {
-  const { products, services = [], sales = [], returns = [], checkoutKasir, createReturn } = store;
+  const { products, services = [], sales = [], pendingOrders = [], returns = [], checkoutKasir, createReturn, resolveOrder } = store;
   const find = (id) => products.find((p) => p.id === Number(id));
   const [cart, setCart] = useState({}); // { idProduk: jumlah }
   const [query, setQuery] = useState("");
@@ -166,6 +166,9 @@ export default function Kasir({
   const [message, setMessage] = useState("");
   const [paying, setPaying] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
+  const [orderMethods, setOrderMethods] = useState({});
+  const [resolvingOrderId, setResolvingOrderId] = useState(null);
+  const [orderNotice, setOrderNotice] = useState("");
 
   const category = controlledCategory ?? localCategory;
   const setCategory = setControlledCategory ?? setLocalCategory;
@@ -173,10 +176,11 @@ export default function Kasir({
   const setSelectedServiceCodes = setControlledServiceCodes ?? setLocalServiceCodes;
 
   const isServiceTab = category === "Servis";
+  const isOrdersTab = category === "Pesanan";
   const readyServices = services.filter((s) => s.step === 4);
   const q = query.trim().toLowerCase();
 
-  // Tab Semua & kategori produk hanya menampilkan produk (terpisah dari servis)
+  // Tab Semua & kategori produk hanya menampilkan produk (terpisah dari servis & pesanan)
   const shownProducts = products.filter(
     (p) =>
       (category === "Semua" || p.category === category) &&
@@ -189,6 +193,28 @@ export default function Kasir({
       .toLowerCase()
       .includes(q),
   );
+
+  // Tab Pesanan menampilkan pembelian produk online dari pelanggan yang menunggu konfirmasi kasir
+  const shownOrders = pendingOrders.filter((o) =>
+    `${o.invoice_code} ${o.customer_name} ${o.customer_phone} ${o.delivery_method} ${(o.items || []).map((i) => i.name).join(" ")}`
+      .toLowerCase()
+      .includes(q),
+  );
+
+  const handleResolveOrder = async (order, decision) => {
+    if (resolvingOrderId) return;
+    setResolvingOrderId(order.id);
+    setOrderNotice("");
+    try {
+      const chosenMethod = orderMethods[order.id] || order.payment_method || "Transfer";
+      const res = await resolveOrder(order.id, decision, decision === "approve" ? chosenMethod : undefined);
+      setOrderNotice(res?.message || (decision === "approve" ? "Pesanan dikonfirmasi." : "Pesanan dibatalkan."));
+    } catch (err) {
+      setOrderNotice(err.message || "Gagal memproses konfirmasi pesanan.");
+    } finally {
+      setResolvingOrderId(null);
+    }
+  };
 
   const lines = Object.entries(cart)
     .filter(([id]) => find(id) && find(id).stock > 0)
@@ -259,9 +285,11 @@ export default function Kasir({
         <div className="page-header__title-wrap">
           <h1 className="page-title">KASIR</h1>
           <p className="page-subtitle">
-            {isServiceTab
-              ? "Ketuk Unit Servis Siap Diambil Untuk Memproses Pembayaran"
-              : "Ketuk Produk Untuk Menambahkan Ke Keranjang"}
+            {isOrdersTab
+              ? "Konfirmasi Atau Tolak Pembelian Produk Online Dari Pelanggan"
+              : isServiceTab
+                ? "Ketuk Unit Servis Siap Diambil Untuk Memproses Pembayaran"
+                : "Ketuk Produk Untuk Menambahkan Ke Keranjang"}
           </p>
         </div>
         <button type="button" onClick={() => setReturnOpen(true)} className="page-action-btn">
@@ -275,8 +303,20 @@ export default function Kasir({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={isServiceTab ? "Cari Kode Servis, Unit, atau Pelanggan" : "Cari Nama Produk"}
-            aria-label={isServiceTab ? "Cari tiket servis siap diambil" : "Cari nama produk"}
+            placeholder={
+              isOrdersTab
+                ? "Cari Kode Invoice, Produk, atau Nama Pelanggan"
+                : isServiceTab
+                  ? "Cari Kode Servis, Unit, atau Pelanggan"
+                  : "Cari Nama Produk"
+            }
+            aria-label={
+              isOrdersTab
+                ? "Cari pesanan menunggu konfirmasi"
+                : isServiceTab
+                  ? "Cari tiket servis siap diambil"
+                  : "Cari nama produk"
+            }
             className="search-input"
           />
           <div className="chip-row">
@@ -300,9 +340,88 @@ export default function Kasir({
                 {readyServices.length}
               </span>
             </button>
+            <button
+              type="button"
+              onClick={() => setCategory("Pesanan")}
+              className={`${chip(isOrdersTab)} kasir-service-chip`}
+            >
+              <span>Konfirmasi Produk</span>
+              <span
+                className={`kasir-service-chip__count ${
+                  pendingOrders.length > 0 ? "kasir-service-chip__count--pending" : ""
+                }`}
+              >
+                {pendingOrders.length}
+              </span>
+            </button>
           </div>
 
-          {isServiceTab ? (
+          {isOrdersTab ? (
+            <>
+              {orderNotice && <p role="status" className="service-dialog__status">{orderNotice}</p>}
+              <div className="kasir-orders-grid">
+                {shownOrders.map((o) => {
+                  const busy = resolvingOrderId === o.id;
+                  const activeMethod = orderMethods[o.id] || o.payment_method || "Transfer";
+                  return (
+                    <article key={o.id} className="kasir-order-card">
+                      <div className="kasir-order-card__head">
+                        <span className="kasir-product__code">#{o.invoice_code}</span>
+                        <span className="kasir-order-card__time">{DATE_FMT.format(new Date(o.created_at))}</span>
+                      </div>
+                      <p className="kasir-product__name">
+                        {(o.items || []).map((it) => `${it.name} (${it.variant}) ×${it.qty}`).join(", ")}
+                      </p>
+                      <p className="kasir-product__spec">
+                        {o.customer_name}{o.customer_phone ? ` · ${o.customer_phone}` : ""} · {o.delivery_method}
+                      </p>
+                      <p className="kasir-product__price">{rupiah(o.total_amount)}</p>
+                      <label className="kasir-order-card__method">
+                        <span>Metode Bayar</span>
+                        <select
+                          disabled={busy}
+                          value={activeMethod}
+                          onChange={(e) => setOrderMethods((prev) => ({ ...prev, [o.id]: e.target.value }))}
+                          className="field-input field-input--solid"
+                        >
+                          {payMethods.map((m) => (
+                            <option key={m} value={m}>{m}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <div className="kasir-order-card__actions">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleResolveOrder(o, "reject")}
+                          className="kasir-order-btn kasir-order-btn--reject"
+                        >
+                          <X size={15} /> {busy ? "..." : "Tolak"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleResolveOrder(o, "approve")}
+                          className="kasir-order-btn kasir-order-btn--approve"
+                        >
+                          <Check size={15} /> {busy ? "Memproses..." : "Setujui"}
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+              {shownOrders.length === 0 && (
+                <p className="kasir-empty">
+                  {store.loading
+                    ? "Memuat daftar pesanan pelanggan..."
+                    : pendingOrders.length === 0
+                      ? "Belum ada pesanan produk online yang menunggu konfirmasi."
+                      : "Pesanan tidak ditemukan."}
+                </p>
+              )}
+            </>
+          ) : isServiceTab ? (
             <>
               <div className="kasir-grid">
                 {shownServices.map((s) => {

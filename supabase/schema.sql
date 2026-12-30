@@ -1360,6 +1360,78 @@ $$;
 revoke execute on function public.process_sale_return(bigint, integer, text, boolean) from public, anon;
 grant execute on function public.process_sale_return(bigint, integer, text, boolean) to authenticated;
 
+create or replace function public.resolve_online_order(
+  p_sale_id bigint,
+  p_decision text,
+  p_payment_method public.payment_method default null
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_uid uuid := (select auth.uid());
+  v_sale public.sales%rowtype;
+  v_item record;
+  v_product public.products%rowtype;
+  v_new_stock integer;
+  v_method public.payment_method;
+begin
+  if v_uid is null or not private.can_operate_kasir() then
+    raise exception 'Akses ditolak: hanya Super Admin, Admin, atau Kasir yang dapat mengonfirmasi pesanan.';
+  end if;
+  if p_decision not in ('approve', 'reject') then
+    raise exception 'Keputusan tidak valid.';
+  end if;
+
+  select * into v_sale from public.sales where id = p_sale_id for update;
+  if not found then raise exception 'Pesanan tidak ditemukan.'; end if;
+  if v_sale.channel <> 'online' then raise exception 'Transaksi ini bukan pesanan online pelanggan.'; end if;
+  if v_sale.payment_status <> 'pending' then
+    raise exception 'Pesanan ini sudah diproses sebelumnya (%).', v_sale.payment_status;
+  end if;
+
+  if p_decision = 'approve' then
+    v_method := coalesce(p_payment_method, v_sale.payment_method, 'Transfer'::public.payment_method);
+    update public.sales
+    set payment_status = 'paid', payment_method = v_method, amount_received = total_amount, change_amount = 0, updated_at = now()
+    where id = v_sale.id;
+
+    return jsonb_build_object(
+      'id', v_sale.id, 'invoice_code', v_sale.invoice_code, 'payment_status', 'paid',
+      'payment_method', v_method, 'total_amount', v_sale.total_amount
+    );
+  else
+    update public.sales set payment_status = 'cancelled', updated_at = now() where id = v_sale.id;
+
+    for v_item in
+      select product_id, qty from public.sale_items
+      where sale_id = v_sale.id and product_id is not null order by product_id
+    loop
+      select * into v_product from public.products where id = v_item.product_id for update;
+      if found then
+        v_new_stock := v_product.stock + v_item.qty;
+        update public.products
+        set stock = v_new_stock, sold_count = greatest(0, sold_count - v_item.qty), updated_at = now()
+        where id = v_product.id;
+
+        insert into public.stock_movements (product_id, movement_type, quantity_delta, stock_after, note, created_by)
+        values (v_product.id, 'in', v_item.qty, v_new_stock, 'Pembatalan pesanan online ' || v_sale.invoice_code, v_uid);
+      end if;
+    end loop;
+
+    return jsonb_build_object(
+      'id', v_sale.id, 'invoice_code', v_sale.invoice_code, 'payment_status', 'cancelled',
+      'total_amount', v_sale.total_amount
+    );
+  end if;
+end;
+$$;
+
+revoke execute on function public.resolve_online_order(bigint, text, public.payment_method) from public, anon;
+grant execute on function public.resolve_online_order(bigint, text, public.payment_method) to authenticated;
+
 -- ============================================================================
 -- 7. SUPABASE STORAGE BUCKET & ACCESS POLICIES
 -- ============================================================================

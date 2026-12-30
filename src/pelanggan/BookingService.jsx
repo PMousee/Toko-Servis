@@ -17,7 +17,7 @@ const DEFAULT_ISSUES = {
     { id: "baterai", label: "Baterai Drop", price: 250000 },
     { id: "port", label: "Port Charger Rusak", price: 200000 },
     { id: "software", label: "Lemot / Error Software", price: 200000 },
-    { id: "mati", label: "Mati Total", price: 0 },
+    { id: "mati", label: "Kerusakan yang belum teridentifikasi", price: 0 },
   ],
   Laptop: [
     { id: "layar", label: "Layar Pecah", price: 900000 },
@@ -25,7 +25,7 @@ const DEFAULT_ISSUES = {
     { id: "keyboard", label: "Keyboard Rusak", price: 350000 },
     { id: "panas", label: "Panas & Kipas Berisik", price: 200000 },
     { id: "software", label: "Lemot / Install Ulang", price: 100000 },
-    { id: "mati", label: "Mati Total", price: 0 },
+    { id: "mati", label: "Kerusakan yang belum teridentifikasi", price: 0 },
   ],
 };
 

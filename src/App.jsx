@@ -44,6 +44,12 @@ export default function App({ store, user, onLogout }) {
     setPage("Kasir");
   };
 
+  const openPendingOrdersInKasir = () => {
+    if (!canKasir) return;
+    setKasirCategory("Pesanan");
+    setPage("Kasir");
+  };
+
   return (
     <div className="admin-shell">
       <Sidebar
@@ -87,7 +93,7 @@ export default function App({ store, user, onLogout }) {
         )}
         {canPelanggan && (
           <div hidden={activePage !== "Pelanggan"}>
-            <Pelanggan onMenuClick={() => setMenuOpen(true)} />
+            <Pelanggan onMenuClick={() => setMenuOpen(true)} liveTick={store.liveTick} />
           </div>
         )}
         {canLaporan && (
@@ -125,6 +131,7 @@ export default function App({ store, user, onLogout }) {
                 canService={canService}
                 canStock={canStock}
                 onSendToKasir={canKasir ? sendServiceToKasir : undefined}
+                onOpenPendingOrders={canKasir ? openPendingOrdersInKasir : undefined}
               />
               <WeeklyChart sales={store.sales} selectedDay={selectedDay} onSelect={setSelectedDay} />
             </div>

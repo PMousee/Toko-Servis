@@ -132,7 +132,7 @@ export default function Lacak({ store, initialQuery = "" }) {
   const [actionMsg, setActionMsg] = useState("");
   const [deciding, setDeciding] = useState(false);
 
-  const { trackService, respondApproval } = store;
+  const { trackService, respondApproval, liveTick = 0 } = store;
 
   const loadTicket = useCallback(
     async (searchText) => {
@@ -154,6 +154,20 @@ export default function Lacak({ store, initialQuery = "" }) {
     },
     [trackService],
   );
+
+  // Silent real-time refresh for the currently viewed ticket when store updates
+  useEffect(() => {
+    if (!activeCode || !liveTick) return;
+    let active = true;
+    trackService(activeCode)
+      .then((ticket) => {
+        if (active && ticket) setCurrent(mapApiTicket(ticket));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [activeCode, liveTick, trackService]);
 
   useEffect(() => {
     const target = initialQuery || defaultCode;

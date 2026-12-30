@@ -38,7 +38,7 @@ export async function GET(request) {
     auth.supabase
       .from("sales")
       .select("id, payment_method, total_amount, created_at, sale_items(qty, unit_price, unit_cost, subtotal)")
-      .neq("payment_status", "cancelled")
+      .eq("payment_status", "paid")
       .gte("created_at", start.toISOString()),
     auth.supabase
       .from("service_payments")
@@ -49,7 +49,7 @@ export async function GET(request) {
       .select("id, refund_amount, created_at")
       .gte("created_at", start.toISOString()),
     auth.supabase.from("products").select("stock, cost_price, price"),
-    auth.supabase.from("sales").select("payment_method, total_amount").neq("payment_status", "cancelled"),
+    auth.supabase.from("sales").select("payment_method, total_amount").eq("payment_status", "paid"),
     auth.supabase.from("service_payments").select("payment_method, amount"),
     auth.supabase.from("sales_returns").select("refund_amount"),
     auth.supabase

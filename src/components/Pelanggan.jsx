@@ -93,7 +93,7 @@ function CustomerHistoryModal({ customer, onClose }) {
   );
 }
 
-export default function Pelanggan({ onMenuClick }) {
+export default function Pelanggan({ onMenuClick, liveTick = 0 }) {
   const [customers, setCustomers] = useState([]);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
@@ -128,7 +128,7 @@ export default function Pelanggan({ onMenuClick }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [liveTick]);
 
   const q = query.trim().toLowerCase();
   const shown = customers.filter((c) =>

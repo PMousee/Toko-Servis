@@ -40,7 +40,7 @@ export default function Laporan({ store, onMenuClick }) {
     return () => {
       active = false;
     };
-  }, [period, store.sales.length, store.income.length, store.returns?.length, reloadKey]);
+  }, [period, store.sales.length, store.income.length, store.returns?.length, store.liveTick, reloadKey]);
 
   const now = new Date();
   const since = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);

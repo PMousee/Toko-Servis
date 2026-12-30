@@ -14,8 +14,8 @@ const steps = [
   ["Ambil Unit", "Kabar masuk lewat WhatsApp, garansi servis 30 hari."],
 ];
 const defaultPrices = [
-  ["Hand Phone", Smartphone, [["Layar Pecah", 450000], ["Baterai Drop", 250000], ["Port Charger Rusak", 200000], ["Lemot Atau Error Software", 200000], ["Mati Total", 0]]],
-  ["Laptop", Laptop, [["Layar Pecah", 900000], ["Baterai Drop", 450000], ["Keyboard Rusak", 350000], ["Panas Dan Kipas Berisik", 200000], ["Lemot Atau Install Ulang", 100000], ["Mati Total", 0]]],
+  ["Hand Phone", Smartphone, [["Layar Pecah", 450000], ["Baterai Drop", 250000], ["Port Charger Rusak", 200000], ["Lemot Atau Error Software", 200000], ["Kerusakan yang belum teridentifikasi", 0]]],
+  ["Laptop", Laptop, [["Layar Pecah", 900000], ["Baterai Drop", 450000], ["Keyboard Rusak", 350000], ["Panas Dan Kipas Berisik", 200000], ["Lemot Atau Install Ulang", 100000], ["Kerusakan yang belum teridentifikasi", 0]]],
 ];
 const perks = [
   [ShieldCheck, "Garansi Tertulis", "Barang baru 12 bulan, second 3 bulan, servis 30 hari."],
@@ -23,7 +23,7 @@ const perks = [
   [Clock, "Status Transparan", "Setiap perubahan status akan kami kabari lewat WhatsApp."],
 ];
 
-const WA_NUMBER = process.env.NEXT_PUBLIC_STORE_WHATSAPP || "";
+const WA_NUMBER = process.env.NEXT_PUBLIC_STORE_WHATSAPP || "6289699128498";
 
 export default function Beranda({ store, user, onAuth, onLogout }) {
   const [view, setView] = useState("beranda"); // "beranda" | "produk" | "service" | "lacak" | "akun"
@@ -100,7 +100,7 @@ export default function Beranda({ store, user, onAuth, onLogout }) {
             ))}
           </nav>
           <a href={`https://wa.me/${WA_NUMBER}`} target="_blank" rel="noreferrer" className="customer-wa-btn">
-            <MessageSquareText />Admin WhatsApp
+            <MessageSquareText />Customer Service
           </a>
         </div>
       </header>
@@ -134,12 +134,23 @@ export default function Beranda({ store, user, onAuth, onLogout }) {
             <h1 className="customer-hero__title">Beli gadget atau service</h1>
             <p className="customer-hero__subtitle">Lihat harga, pantau status servis dari HP atau komputer Anda</p>
             <div className="customer-hero__cards">
-              {[[Smartphone, "Beli HP Atau Laptop", "Baru dan Second, Bergaransi Toko. Ada bantuan memilih sesuai kebutuhan anda"], [Wrench, "Service Electronic", "Booking, Perkiraan Biaya, Status Pengerjaan"]].map(([Icon, title, text]) => (
-                <div key={title} className="customer-card customer-feature-card">
+              {[
+                [Smartphone, "Beli HP Atau Laptop", "Baru dan Second, Bergaransi Toko. Ada bantuan memilih sesuai kebutuhan anda", "produk"],
+                [Wrench, "Service Electronic", "Booking, Perkiraan Biaya, Status Pengerjaan", "service"],
+              ].map(([Icon, title, text, targetView]) => (
+                <button
+                  key={title}
+                  type="button"
+                  onClick={() => {
+                    setView(targetView);
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                  className="customer-card customer-feature-card customer-feature-card--interactive"
+                >
                   <span className="customer-feature-card__icon"><Icon /></span>
                   <h2 className="customer-feature-card__title">{title}</h2>
                   <p className="customer-feature-card__text">{text}</p>
-                </div>
+                </button>
               ))}
             </div>
           </div>
@@ -184,7 +195,7 @@ export default function Beranda({ store, user, onAuth, onLogout }) {
                   {rows.map(([name, price]) => (
                     <div key={name} className="customer-price-row">
                       <dt>{name}</dt>
-                      <dd className={`customer-price-val ${price ? "" : "customer-price-val--check"}`}>
+                      <dd className="customer-price-val">
                         {price ? `Mulai Rp ${Number(price).toLocaleString("id-ID")}` : "Cek Dulu"}
                       </dd>
                     </div>

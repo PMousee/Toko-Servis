@@ -53,7 +53,9 @@ export async function GET() {
   const pendingApproval = activeServices.filter((t) => t.status === "menunggu_persetujuan").length;
 
   const activeServiceWarranties = ticketList.filter((t) => t.warranty_until && new Date(t.warranty_until) > now).length;
-  const activePurchaseWarranties = saleList.filter((s) => s.warranty_until && new Date(s.warranty_until) > now).length;
+  const activePurchaseWarranties = saleList.filter(
+    (s) => s.payment_status === "paid" && s.warranty_until && new Date(s.warranty_until) > now,
+  ).length;
 
   // Build unified history items matching Akun.jsx structure
   const history = [
@@ -83,15 +85,31 @@ export async function GET() {
       const title = firstItem
         ? `${firstItem.product_name}${s.sale_items.length > 1 ? ` (+${s.sale_items.length - 1} lainnya)` : ""}`
         : `Pesanan ${s.invoice_code}`;
-      const warrantyText = s.warranty_until ? ` · Garansi s/d ${SHORT_DATE_FMT.format(new Date(s.warranty_until))}` : "";
+      const warrantyText =
+        s.payment_status === "paid" && s.warranty_until
+          ? ` · Garansi s/d ${SHORT_DATE_FMT.format(new Date(s.warranty_until))}`
+          : "";
+      const statusBadge =
+        s.payment_status === "pending"
+          ? "Menunggu Konfirmasi Kasir"
+          : s.payment_status === "cancelled"
+            ? "Dibatalkan Kasir"
+            : "Dikonfirmasi · Garansi Toko";
+      const statusTone =
+        s.payment_status === "pending"
+          ? "approval"
+          : s.payment_status === "cancelled"
+            ? "warranty"
+            : "done";
       return {
         id: `#${s.invoice_code}`,
         code: s.invoice_code,
         type: "Pembelian",
+        paymentStatus: s.payment_status,
         title,
         meta: `${DATE_FMT.format(new Date(s.created_at))} · ${rp(s.total_amount)}${warrantyText}`,
-        badge: s.payment_status === "pending" ? "Menunggu Konfirmasi" : "Garansi Toko",
-        tone: s.payment_status === "pending" ? "approval" : "warranty",
+        badge: statusBadge,
+        tone: statusTone,
         createdAt: s.created_at,
       };
     }),

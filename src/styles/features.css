@@ -138,6 +138,96 @@
   color: #092126;
 }
 
+.kasir-service-chip__count--pending {
+  background-color: #ffb84d;
+  color: #1f1400;
+}
+
+.kasir-orders-grid {
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (min-width: 768px) {
+  .kasir-orders-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.kasir-order-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  border-radius: 16px;
+  border: 1px solid var(--color-white);
+  background-color: var(--color-brand);
+  padding: 14px;
+}
+
+.kasir-order-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.kasir-order-card__time {
+  font-size: 0.75rem;
+  color: rgb(255 255 255 / 0.7);
+}
+
+.kasir-order-card__method {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  color: rgb(255 255 255 / 0.85);
+}
+
+.kasir-order-card__actions {
+  margin-top: 0.25rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.kasir-order-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  border-radius: 12px;
+  padding: 0.55rem 0.75rem;
+  font-family: var(--font-jakarta);
+  font-size: 0.875rem;
+  font-weight: 700;
+  transition: filter 0.15s ease, background-color 0.15s ease;
+}
+
+.kasir-order-btn--approve {
+  background-color: #1b8a3b;
+  color: var(--color-white);
+}
+
+.kasir-order-btn--approve:hover:not(:disabled) {
+  filter: brightness(1.15);
+}
+
+.kasir-order-btn--reject {
+  border: 1px solid #ff6b6b;
+  color: #ff9c9c;
+}
+
+.kasir-order-btn--reject:hover:not(:disabled) {
+  background-color: rgb(255 107 107 / 0.15);
+}
+
+.kasir-order-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .kasir-cart__section-label {
   font-family: var(--font-jakarta);
   font-size: 0.75rem;

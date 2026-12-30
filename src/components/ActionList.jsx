@@ -22,12 +22,19 @@ function FilterChip({ label, active, onClick }) {
   );
 }
 
-export default function ActionList({ store, canKasir = true, canService = true, canStock = true, onSendToKasir }) {
+export default function ActionList({
+  store,
+  canKasir = true,
+  canService = true,
+  canStock = true,
+  onSendToKasir,
+  onOpenPendingOrders,
+}) {
   const [activeTab, setActiveTab] = useState("all");
 
   const [openCode, setOpenCode] = useState(null);
   const [page, setPage] = useState(1);
-  const { services, products, technicians, setStep } = store;
+  const { services, products, pendingOrders = [], technicians, setStep } = store;
 
   const visibleTabs = actionTabs.filter((tab) => {
     if (tab.id === "service") return canService;
@@ -36,16 +43,32 @@ export default function ActionList({ store, canKasir = true, canService = true, 
   });
 
   const labels = { 2: "Menunggu Persetujuan Biaya", 3: "Sedang Dikerjakan", 4: "Siap Diambil" };
-  const list = services
-    .filter((s) => (canService ? s.step >= 2 && s.step <= 4 : s.step === 4))
-    .sort((a, b) => a.step - b.step)
-    .map((s) => ({
-      id: s.code,
-      type: s.step === 4 ? "ready" : "service",
-      tone: s.step === 4 ? "success" : "warning",
-      title: `${s.code} | ${s.unit} ${labels[s.step]}`,
-      note: `${s.detail.cost}, Pelanggan ${s.customer}${s.waiting ? `, Sudah ${s.waiting}` : ""}`,
-    }));
+  const list = [
+    ...(canKasir && pendingOrders.length > 0
+      ? [
+          {
+            id: "pending-orders",
+            type: "orders",
+            tone: "warning",
+            title: `${pendingOrders.length} Pesanan Produk Menunggu Konfirmasi Kasir`,
+            note: pendingOrders
+              .slice(0, 2)
+              .map((o) => `#${o.invoice_code} (${o.customer_name})`)
+              .join(", "),
+          },
+        ]
+      : []),
+    ...services
+      .filter((s) => (canService ? s.step >= 2 && s.step <= 4 : s.step === 4))
+      .sort((a, b) => a.step - b.step)
+      .map((s) => ({
+        id: s.code,
+        type: s.step === 4 ? "ready" : "service",
+        tone: s.step === 4 ? "success" : "warning",
+        title: `${s.code} | ${s.unit} ${labels[s.step]}`,
+        note: `${s.detail.cost}, Pelanggan ${s.customer}${s.waiting ? `, Sudah ${s.waiting}` : ""}`,
+      })),
+  ];
   const low = canStock ? products.filter((p) => p.stock <= 5) : [];
   if (low.length) {
     const empty = low.filter((p) => p.stock === 0).length;
@@ -64,6 +87,10 @@ export default function ActionList({ store, canKasir = true, canService = true, 
   const opened = canService ? services.find((s) => s.code === openCode) : null;
 
   const handleItemClick = (item) => {
+    if (item.type === "orders") {
+      if (onOpenPendingOrders) onOpenPendingOrders();
+      return;
+    }
     if (item.type === "stock") return;
     if (!canService && item.type === "ready" && canKasir && onSendToKasir) {
       onSendToKasir(item.id);

@@ -10,13 +10,24 @@ export async function GET() {
   const since = new Date();
   since.setDate(since.getDate() - 45);
 
-  const [{ data: sales, error: salesError }, { data: payments, error: payError }] = await Promise.all([
+  const [
+    { data: paidSales, error: salesError },
+    { data: pendingRaw, error: pendingError },
+    { data: payments, error: payError },
+  ] = await Promise.all([
     auth.supabase
       .from("sales")
       .select("*, sale_items(*)")
-      .neq("payment_status", "cancelled")
+      .eq("payment_status", "paid")
       .gte("created_at", since.toISOString())
       .order("created_at", { ascending: false }),
+    auth.supabase
+      .from("sales")
+      .select("*, sale_items(*)")
+      .eq("channel", "online")
+      .eq("payment_status", "pending")
+      .order("created_at", { ascending: false })
+      .limit(50),
     auth.supabase
       .from("service_payments")
       .select("id, ticket_id, amount, payment_method, paid_at")
@@ -25,10 +36,33 @@ export async function GET() {
   ]);
 
   if (salesError) return fail(translateDbError(salesError, "Gagal memuat data penjualan."), 500);
+  if (pendingError) return fail(translateDbError(pendingError, "Gagal memuat pesanan menunggu konfirmasi."), 500);
   if (payError) return fail(translateDbError(payError, "Gagal memuat pendapatan servis."), 500);
 
+  const pendingOrders = (pendingRaw || []).map((s) => ({
+    id: s.id,
+    invoice_code: s.invoice_code,
+    customer_name: s.customer_name || "Pelanggan",
+    customer_phone: s.customer_phone || "",
+    delivery_method: s.delivery_method || "Ambil di Toko",
+    payment_method: s.payment_method || "Transfer",
+    total_amount: Number(s.total_amount || 0),
+    created_at: s.created_at,
+    items: (s.sale_items || []).map((it) => ({
+      id: it.id,
+      product_id: it.product_id,
+      name: it.product_name,
+      category: it.product_category,
+      variant: it.variant || "Standar",
+      qty: Number(it.qty || 1),
+      unit_price: Number(it.unit_price || 0),
+      subtotal: Number(it.subtotal || 0),
+    })),
+  }));
+
   return ok({
-    sales: mapSaleRowsForAdmin(sales || []),
+    sales: mapSaleRowsForAdmin(paidSales || []),
+    pendingOrders,
     income: (payments || []).map((p) => ({
       id: p.id,
       ticketId: p.ticket_id,

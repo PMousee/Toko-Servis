@@ -162,6 +162,11 @@ export const createOnlineOrderSchema = z.object({
   delivery_method: z.string().trim().min(2).max(100).optional().default("Ambil di Toko"),
 });
 
+export const resolveOnlineOrderSchema = z.object({
+  decision: z.enum(["approve", "reject"]),
+  payment_method: paymentMethodEnum.optional(),
+});
+
 export const createReturnSchema = z.object({
   sale_item_id: z.coerce.number().int().positive("Item transaksi tidak valid."),
   qty: z.coerce.number().int().positive("Jumlah retur minimal 1 unit."),

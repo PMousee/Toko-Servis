@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 
 const rupiah = (n) => `Rp ${Number(n || 0).toLocaleString("id-ID")}`;
+const WA_NUMBER = process.env.NEXT_PUBLIC_STORE_WHATSAPP || "6289699128498";
 
 function BuyModal({ store, user, product, variant, qty, onClose }) {
   const [name, setName] = useState(user?.name || "");
@@ -61,11 +62,11 @@ function BuyModal({ store, user, product, variant, qty, onClose }) {
         <div className="produk-modal__header">
           <div>
             <h2 id="beli-produk-title" className="produk-modal__title">
-              {order ? "Pesanan Dicatat" : "Konfirmasi Pembelian"}
+              {order ? "Menunggu Konfirmasi Kasir" : "Konfirmasi Pembelian"}
             </h2>
             <p className="produk-modal__subtitle">
               {order
-                ? `Invoice #${order.invoice_code} — Admin NexService akan segera menghubungi nomor WhatsApp kamu.`
+                ? `Invoice #${order.invoice_code} — Pesanan kamu sedang menunggu persetujuan kasir NexService. Status otomatis terupdate di menu Akun.`
                 : `${product.name} · ${variant} · ${qty} unit`}
             </p>
           </div>
@@ -173,11 +174,12 @@ export default function ProdukDetail({ store, user, product, onBack }) {
   const [notice, setNotice] = useState("");
 
   const askStock = () => {
-    const text = `Halo Admin NexService, apakah stok ${product.name} (${variant}) sebanyak ${qty} unit masih tersedia?`;
+    const text = `Halo Customer Service NexService, apakah stok ${product.name} (${variant}) sebanyak ${qty} unit masih tersedia?`;
+    window.open(`https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(text).catch(() => {});
     }
-    setNotice(`Pesan tanya stok siap dikirim: "${text}"`);
+    setNotice("Membuka WhatsApp Customer Service NexService...");
   };
 
   const currentThumb = thumbs[activeThumb] || thumbs[0];
@@ -291,7 +293,7 @@ export default function ProdukDetail({ store, user, product, onBack }) {
 
           <div className="pdetail-actions">
             <button type="button" onClick={askStock} className="pdetail-btn pdetail-btn--ask">
-              <MessageSquareText /> Tanya Stock ke Admin
+              <MessageSquareText /> Tanya Customer Service
             </button>
             <button
               type="button"
