@@ -984,6 +984,7 @@ security definer
 set search_path = ''
 as $$
 declare
+  v_uid uuid := (select auth.uid());
   v_raw text := trim(coalesce(p_query, ''));
   v_code text;
   v_digits text;
@@ -1026,6 +1027,7 @@ begin
   return jsonb_build_object(
     'code', v_ticket.code,
     'channel', v_ticket.channel,
+    'can_decide', (v_uid is not null and v_ticket.customer_id is not null and v_ticket.customer_id = v_uid),
     'unit_name', v_ticket.unit_name,
     'device_type', v_ticket.device_type,
     'customer_masked', v_masked_name,
@@ -1211,12 +1213,20 @@ declare
   v_sale public.sales%rowtype;
   v_max_warranty integer := 0;
   v_new_stock integer;
+  v_customer_id uuid := null;
+  v_digits text := regexp_replace(coalesce(p_customer_phone, ''), '\D', '', 'g');
 begin
   if v_uid is null or not private.can_operate_kasir() then
     raise exception 'Akses ditolak: hanya Super Admin, Admin, atau Kasir yang dapat memproses transaksi kasir.';
   end if;
   if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then
     raise exception 'Keranjang belanja tidak boleh kosong.';
+  end if;
+
+  if length(v_digits) >= 8 then
+    select id into v_customer_id from public.profiles
+    where role = 'pelanggan' and regexp_replace(phone, '\D', '', 'g') = v_digits
+    limit 1;
   end if;
 
   for v_item in select value from jsonb_array_elements(p_items) order by (value ->> 'product_id')::bigint loop
@@ -1234,9 +1244,10 @@ begin
   v_change := v_received - v_total;
 
   insert into public.sales (
-    customer_name, customer_phone, channel, delivery_method, payment_method, payment_status,
+    customer_id, customer_name, customer_phone, channel, delivery_method, payment_method, payment_status,
     total_amount, amount_received, change_amount, warranty_until, created_by
   ) values (
+    v_customer_id,
     coalesce(nullif(trim(p_customer_name), ''), 'Pelanggan Walk-in'), coalesce(trim(p_customer_phone), ''),
     'kasir', 'Ambil di Toko', p_payment_method, 'paid', v_total, v_received, v_change,
     case when v_max_warranty > 0 then now() + make_interval(months => v_max_warranty) else null end, v_uid

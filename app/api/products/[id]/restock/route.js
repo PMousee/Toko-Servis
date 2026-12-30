@@ -35,5 +35,5 @@ export async function POST(request, { params }) {
 
   if (fetchError) return fail(translateDbError(fetchError, "Stok diperbarui, gagal memuat ulang data."), 500);
 
-  return ok({ product: mapProductForFrontend(updated), message: "Stok masuk berhasil dicatat." });
+  return ok({ product: mapProductForFrontend(updated, { includeCost: true }), message: "Stok masuk berhasil dicatat." });
 }

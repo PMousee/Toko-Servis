@@ -1,8 +1,7 @@
 import { useState } from "react";
-import { BellRing, Eye, EyeOff, Laptop, LogOut, ShieldCheck, Smartphone, X } from "lucide-react";
+import { Laptop, LogOut, Smartphone, X } from "lucide-react";
 import { apiRequest } from "../lib/api/client.js";
 
-const DEMO_OTP = "1234";
 const CLAIM_LABELS = {
   diajukan: ["Diajukan", "approval"],
   diproses: ["Diproses", "approval"],
@@ -11,13 +10,23 @@ const CLAIM_LABELS = {
   ditolak: ["Ditolak", "warranty"],
 };
 
-function ClaimModal({ defaultRef = "", defaultType = "Servis", defaultItem = "", onClose, onSubmit }) {
+function ClaimModal({ defaultRef = "", defaultType = "Servis", defaultItem = "", eligibleItems = [], onClose, onSubmit }) {
   const [sourceType, setSourceType] = useState(defaultType);
   const [referenceCode, setReferenceCode] = useState(defaultRef);
   const [itemName, setItemName] = useState(defaultItem);
   const [issue, setIssue] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  const handleQuickSelect = (value) => {
+    if (!value) return;
+    const found = eligibleItems.find((item) => item.key === value);
+    if (!found) return;
+    setSourceType(found.sourceType);
+    setReferenceCode(found.code);
+    setItemName(found.itemName);
+    setError("");
+  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -52,6 +61,24 @@ function ClaimModal({ defaultRef = "", defaultType = "Servis", defaultItem = "",
           </button>
         </div>
         <form onSubmit={submit} className="pdetail-order-form">
+          {eligibleItems.length > 0 && (
+            <label className="pdetail-order-label">
+              Pilih dari Riwayat Anda (Opsional)
+              <select
+                defaultValue=""
+                disabled={saving}
+                onChange={(e) => handleQuickSelect(e.target.value)}
+                className="pdetail-order-input"
+              >
+                <option value="">-- Pilih transaksi / servis yang selesai --</option>
+                {eligibleItems.map((it) => (
+                  <option key={it.key} value={it.key}>
+                    [{it.sourceType}] #{it.code} · {it.itemName}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className="pdetail-order-label">
             Jenis Garansi
             <div className="produk-chips">
@@ -132,6 +159,19 @@ function AkunDashboard({ store, user, onLogout, onTrack, onBook }) {
   const shownHistory = history.filter(
     (item) => filter === "Semua" || item.type === filter,
   );
+
+  const eligibleItems = history
+    .filter(
+      (item) =>
+        (item.type === "Servis" && (item.rawStatus === "diambil" || item.badge === "Selesai")) ||
+        (item.type === "Pembelian" && item.paymentStatus === "paid"),
+    )
+    .map((item) => ({
+      key: `${item.type}:${item.code}`,
+      sourceType: item.type === "Servis" ? "Servis" : "Produk",
+      code: item.code,
+      itemName: item.type === "Servis" ? item.unitName || item.title.split(" — ")[0] : item.title,
+    }));
 
   return (
     <main className="akundash-main">
@@ -334,6 +374,7 @@ function AkunDashboard({ store, user, onLogout, onTrack, onBook }) {
       {claimModal && (
         <ClaimModal
           {...claimModal}
+          eligibleItems={eligibleItems}
           onClose={() => setClaimModal(null)}
           onSubmit={(payload) => store.createWarrantyClaim(payload)}
         />
@@ -342,113 +383,15 @@ function AkunDashboard({ store, user, onLogout, onTrack, onBook }) {
   );
 }
 
-export default function Akun({ store, user, onAuth, onLogout, onHome, onTrack, onBook }) {
-  const [mode, setMode] = useState("masuk");
-  const [usePassword, setUsePassword] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
-  const [form, setForm] = useState({ name: "", phone: "", password: "" });
-  const [otp, setOtp] = useState(null);
-  const [message, setMessage] = useState("");
-
-  if (user) {
-    return (
-      <AkunDashboard
-        store={store}
-        user={user}
-        onLogout={onLogout}
-        onTrack={onTrack}
-        onBook={onBook || onHome}
-      />
-    );
-  }
-
-  const withPassword = mode === "masuk" && usePassword;
-  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
-
-  const submit = (e) => {
-    e.preventDefault();
-    if (otp !== null && otp !== DEMO_OTP) return setMessage("Kode OTP salah.");
-    const step = otp !== null ? "otp" : withPassword ? "password" : "cek";
-    const error = onAuth?.(mode, step, form);
-    setMessage(error || "");
-    if (!error && step === "cek") setOtp("");
-  };
-
+export default function Akun({ store, user, onLogout, onHome, onTrack, onBook }) {
+  if (!user) return null;
   return (
-    <div className="akun-grid">
-      <section className="akun-info">
-        <div>
-          <h1 className="akun-info__title">Satu akun untuk semua gadget Anda</h1>
-          <p className="akun-info__desc">Masuk dengan nomor WhatsApp untuk memantau servis aktif, kartu garansi digital, dan riwayat pembelian di NexService.</p>
-        </div>
-        {[[ShieldCheck, "Kartu Garansi Tersimpan", "Klaim garansi toko & servis 30 hari lebih cepat tanpa simpan struk kertas."], [BellRing, "Setujui Biaya dari Mana Saja", "Lihat foto kondisi unit dan rincian biaya final langsung dari akun Anda."]].map(([Icon, title, text]) => (
-          <div key={title} className="akun-box akun-feature">
-            <span className="akun-feature__icon"><Icon /></span>
-            <div>
-              <h2 className="akun-feature__title">{title}</h2>
-              <p className="akun-feature__text">{text}</p>
-            </div>
-          </div>
-        ))}
-        <div className="akun-box akun-track-box">
-          <div>
-            <h2 className="akun-feature__title">Mau cek servis tanpa login?</h2>
-            <p className="akun-feature__text">Gunakan kode tiket servis atau nomor HP terdaftar.</p>
-          </div>
-          <button type="button" onClick={onTrack} className="akun-track-box__btn">Lacak Servis</button>
-        </div>
-      </section>
-
-      <section className="akun-box akun-card">
-        <div className="akun-tabs">
-          {[["masuk", "Masuk"], ["daftar", "Daftar"]].map(([id, label]) => (
-            <button key={id} type="button" aria-pressed={mode === id} onClick={() => { setMode(id); setOtp(null); setMessage(""); }} className={`akun-tab ${mode === id ? "akun-tab--active" : ""}`}>{label}</button>
-          ))}
-        </div>
-        <form onSubmit={submit} className="akun-form">
-          {otp === null ? (
-            <>
-              {mode === "daftar" && <label>Nama Lengkap<input value={form.name} onChange={set("name")} required placeholder="Contoh: Dimas Pratama" className="akun-field" /></label>}
-              <label>Nomor WhatsApp<input type="tel" value={form.phone} onChange={set("phone")} required pattern="0[0-9]{8,13}" title="Contoh: 081234567890" placeholder="0812xxxxxxxx" className="akun-field" /></label>
-              {mode === "masuk" && (
-                <div className="akun-row">
-                  <span>{usePassword ? "Masuk dengan kata sandi" : "Verifikasi cepat via WhatsApp"}</span>
-                  <button type="button" onClick={() => { setUsePassword(!usePassword); setMessage(""); }} className="akun-link">{usePassword ? "Pakai OTP WhatsApp" : "Pakai Kata Sandi"}</button>
-                </div>
-              )}
-              {withPassword && (
-                <div>
-                  <div className="akun-row">
-                    <label htmlFor="sandi">Kata Sandi</label>
-                    <button type="button" onClick={() => setMessage("Reset sandi belum tersambung.")} className="akun-link">Lupa sandi?</button>
-                  </div>
-                  <div className="akun-password-wrap">
-                    <input id="sandi" type={showPassword ? "text" : "password"} value={form.password} onChange={set("password")} required minLength={6} placeholder="Minimal 6 karakter" className="akun-field akun-field--password" />
-                    <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label="Tampilkan kata sandi" className="akun-password-toggle">
-                      {showPassword ? <EyeOff /> : <Eye />}
-                    </button>
-                  </div>
-                </div>
-              )}
-              <button className="akun-primary-btn">{mode === "daftar" ? "Daftar & Kirim OTP" : withPassword ? "Masuk Sekarang" : "Kirim Kode OTP ke WhatsApp"}</button>
-            </>
-          ) : (
-            <>
-              <h2 className="akun-otp-title">Masukkan Kode OTP</h2>
-              <p className="akun-otp-desc">Untuk {form.phone}. Mode contoh: kodenya {DEMO_OTP}.</p>
-              <input value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" required autoFocus aria-label="Kode OTP" className="akun-field akun-field--otp" />
-              <button type="button" onClick={() => { setOtp(null); setMessage(""); }} className="akun-link akun-link--start">Ubah Nomor</button>
-              <button className="akun-primary-btn">Verifikasi & Masuk</button>
-            </>
-          )}
-          <p role="alert" className="akun-error">{message}</p>
-        </form>
-        {otp === null && (
-          <button type="button" onClick={() => setMessage("Masuk dengan Google belum tersambung.")} className="akun-google-btn">
-            <b>G</b>Masuk dengan Google
-          </button>
-        )}
-      </section>
-    </div>
+    <AkunDashboard
+      store={store}
+      user={user}
+      onLogout={onLogout}
+      onTrack={onTrack}
+      onBook={onBook || onHome}
+    />
   );
 }

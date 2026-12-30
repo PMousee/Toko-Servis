@@ -2,6 +2,7 @@ import { requireAuth, requireKasirOrAdmin } from "../../../src/lib/api/auth.js";
 import { fail, formatZodError, ok, parseJson, translateDbError } from "../../../src/lib/api/http.js";
 import { mapProductForFrontend } from "../../../src/lib/api/mappers.js";
 import { createProductSchema } from "../../../src/lib/api/validators.js";
+import { isStaffRole } from "../../../src/lib/roles.js";
 
 function toSlug(name) {
   const base = name
@@ -36,7 +37,8 @@ export async function GET(request) {
   const { data, error } = await query;
   if (error) return fail(translateDbError(error, "Gagal memuat daftar produk."), 500);
 
-  return ok({ products: (data || []).map(mapProductForFrontend) });
+  const includeCost = isStaffRole(auth.profile?.role);
+  return ok({ products: (data || []).map((p) => mapProductForFrontend(p, { includeCost })) });
 }
 
 export async function POST(request) {
@@ -85,5 +87,16 @@ export async function POST(request) {
 
   if (error) return fail(translateDbError(error, "Gagal menambahkan produk."), 400);
 
-  return ok({ product: mapProductForFrontend(data), message: "Produk berhasil ditambahkan." }, 201);
+  if (v.stock > 0) {
+    await auth.supabase.from("stock_movements").insert({
+      product_id: data.id,
+      movement_type: "in",
+      quantity_delta: v.stock,
+      stock_after: v.stock,
+      note: "Stok awal produk baru",
+      created_by: auth.user.id,
+    });
+  }
+
+  return ok({ product: mapProductForFrontend(data, { includeCost: true }), message: "Produk berhasil ditambahkan." }, 201);
 }

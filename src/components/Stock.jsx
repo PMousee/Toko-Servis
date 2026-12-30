@@ -200,7 +200,10 @@ export default function Stock({ store, canDelete = true, onMenuClick }) {
                       <button type="button" onClick={() => openModal({ kind: "delete", item: i })} className="btn-outline-sm btn-outline-sm--danger">Hapus</button>
                     )}
                   </div>
-                  <p className="stock-item__price">Harga Jual RP {i.price.toLocaleString("id-ID")}</p>
+                  <p className="stock-item__price">
+                    Harga Jual RP {i.price.toLocaleString("id-ID")}
+                    {i.cost_price > 0 ? ` · Modal RP ${i.cost_price.toLocaleString("id-ID")}` : ""}
+                  </p>
                 </div>
               </div>
               <p className={`stock-item__qty ${colorClass}`}><span>{i.stock}</span>{label}</p>
@@ -224,12 +227,15 @@ export default function Stock({ store, canDelete = true, onMenuClick }) {
           onClose={close}
           onSubmit={async (d) => {
             const images = await resolveImages();
+            const costPrice = d.costPrice !== undefined && String(d.costPrice).trim() !== "" ? Number(d.costPrice) : undefined;
+            const initialStock = d.stock !== undefined && String(d.stock).trim() !== "" ? Math.max(0, Number(d.stock)) : 0;
             return createProduct({
               name: d.name,
               category: d.type,
               spec: d.desc,
               price: Number(d.price),
-              stock: 0,
+              ...(costPrice !== undefined ? { cost_price: costPrice } : {}),
+              stock: initialStock,
               image_url: images.front || images.side || images.back || "",
               images,
             });
@@ -243,6 +249,8 @@ export default function Stock({ store, canDelete = true, onMenuClick }) {
               </label>
               <label>Deskripsi Barang<input name="desc" required disabled={saving} placeholder="Contoh: Baru, 8/256 GB" className="field-input field-input--solid" /></label>
               <label>Harga Jual Barang<input name="price" type="number" min="1" required disabled={saving} placeholder="Contoh: 15000000" className="field-input field-input--solid" /></label>
+              <label>Harga Modal / Beli (Opsional)<input name="costPrice" type="number" min="0" disabled={saving} placeholder="Kosongkan = 75% harga jual" className="field-input field-input--solid" /></label>
+              <label>Stok Awal<input name="stock" type="number" min="0" step="1" defaultValue="0" disabled={saving} placeholder="Contoh: 5" className="field-input field-input--solid" /></label>
               <div>
                 <p className="modal-form__note" style={{ marginBottom: "0.4rem" }}>Foto Produk (Depan, Samping, Belakang)</p>
                 <PhotoSlotGrid
@@ -279,9 +287,11 @@ export default function Stock({ store, canDelete = true, onMenuClick }) {
           onClose={close}
           onSubmit={async (d) => {
             const images = await resolveImages();
+            const costPrice = d.costPrice !== undefined && String(d.costPrice).trim() !== "" ? Number(d.costPrice) : undefined;
             return updateProduct(item.id, {
               spec: d.desc,
               price: Number(d.price),
+              ...(costPrice !== undefined ? { cost_price: costPrice } : {}),
               image_url: images.front || images.side || images.back || "",
               images,
             });
@@ -291,6 +301,7 @@ export default function Stock({ store, canDelete = true, onMenuClick }) {
             <>
               <label>Deskripsi<input name="desc" required disabled={saving} defaultValue={item.spec} className="field-input field-input--solid" /></label>
               <label>Harga Jual<input name="price" type="number" min="1" required disabled={saving} defaultValue={item.price} className="field-input field-input--solid" /></label>
+              <label>Harga Modal / Beli<input name="costPrice" type="number" min="0" disabled={saving} defaultValue={item.cost_price ?? ""} placeholder="Harga beli / HPP" className="field-input field-input--solid" /></label>
               <div>
                 <p className="modal-form__note" style={{ marginBottom: "0.4rem" }}>Foto Produk (Depan, Samping, Belakang)</p>
                 <PhotoSlotGrid

@@ -9,7 +9,25 @@ const DATE_FMT = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "shor
 
 function ReturnModal({ sales, returns, onClose, onCreateReturn }) {
   const ref = useRef(null);
-  const [saleItemId, setSaleItemId] = useState(sales[0]?.saleItemId ? String(sales[0].saleItemId) : "");
+  const returnedByItemId = returns.reduce((acc, r) => {
+    const key = String(r.sale_item_id);
+    acc[key] = (acc[key] || 0) + Number(r.qty || 0);
+    return acc;
+  }, {});
+  const returnableSales = sales
+    .map((s) => {
+      const returnedQty = returnedByItemId[String(s.saleItemId)] || 0;
+      return {
+        ...s,
+        returnedQty,
+        remainingQty: Math.max(0, Number(s.qty || 0) - returnedQty),
+      };
+    })
+    .filter((s) => s.remainingQty > 0);
+
+  const [saleItemId, setSaleItemId] = useState(
+    returnableSales[0]?.saleItemId ? String(returnableSales[0].saleItemId) : "",
+  );
   const [qty, setQty] = useState("1");
   const [reason, setReason] = useState("");
   const [restock, setRestock] = useState(true);
@@ -21,18 +39,26 @@ function ReturnModal({ sales, returns, onClose, onCreateReturn }) {
     if (ref.current && !ref.current.open) ref.current.showModal();
   }, []);
 
-  const selectedSale = sales.find((s) => String(s.saleItemId) === String(saleItemId)) || null;
+  const selectedSale =
+    returnableSales.find((s) => String(s.saleItemId) === String(saleItemId)) ||
+    returnableSales[0] ||
+    null;
 
   const submit = async (e) => {
     e.preventDefault();
     if (saving || !selectedSale) return;
+    const requestedQty = Number(qty);
+    if (!Number.isInteger(requestedQty) || requestedQty < 1 || requestedQty > selectedSale.remainingQty) {
+      setError(`Jumlah retur melebihi sisa yang dapat diretur (maks. ${selectedSale.remainingQty} unit).`);
+      return;
+    }
     setError("");
     setSuccess("");
     setSaving(true);
     try {
       const res = await onCreateReturn({
         sale_item_id: Number(selectedSale.saleItemId),
-        qty: Number(qty),
+        qty: requestedQty,
         reason: reason.trim(),
         restock_item: restock,
       });
@@ -59,34 +85,39 @@ function ReturnModal({ sales, returns, onClose, onCreateReturn }) {
           </button>
         </div>
 
-        {sales.length === 0 ? (
-          <p className="modal-form__hint">Belum ada transaksi penjualan produk yang dapat diretur.</p>
+        {returnableSales.length === 0 ? (
+          <p className="modal-form__hint">
+            {sales.length === 0
+              ? "Belum ada transaksi penjualan produk yang dapat diretur."
+              : "Semua item transaksi yang tercatat sudah habis diretur."}
+          </p>
         ) : (
           <>
             <label>
               Pilih Item Transaksi
               <select
-                value={saleItemId}
+                value={selectedSale ? String(selectedSale.saleItemId) : ""}
                 disabled={saving}
                 onChange={(e) => {
                   setSaleItemId(e.target.value);
                   setQty("1");
+                  setError("");
                 }}
                 className="field-input field-input--solid"
               >
-                {sales.map((s) => (
+                {returnableSales.map((s) => (
                   <option key={s.saleItemId} value={s.saleItemId}>
-                    {s.trx} · {s.name} ({s.qty} unit · {rupiah(s.price)})
+                    {s.trx} · {s.name} (tersisa {s.remainingQty}/{s.qty} unit · {rupiah(s.price)})
                   </option>
                 ))}
               </select>
             </label>
             <label>
-              Jumlah Retur (Maks. {selectedSale?.qty || 1} unit)
+              Jumlah Retur (Maks. {selectedSale?.remainingQty || 1} unit)
               <input
                 type="number"
                 min="1"
-                max={selectedSale?.qty || 1}
+                max={selectedSale?.remainingQty || 1}
                 required
                 disabled={saving}
                 value={qty}
@@ -163,6 +194,8 @@ export default function Kasir({
   const [localServiceCodes, setLocalServiceCodes] = useState([]);
   const [method, setMethod] = useState("Tunai");
   const [received, setReceived] = useState("");
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
   const [message, setMessage] = useState("");
   const [paying, setPaying] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
@@ -260,6 +293,8 @@ export default function Kasir({
         serviceCodes: codes,
         method,
         amountReceived: method === "Tunai" ? received : null,
+        customerName,
+        customerPhone,
       });
       const parts = [];
       if (res?.sale?.invoice_code) parts.push(`Produk (${res.sale.invoice_code})`);
@@ -269,6 +304,8 @@ export default function Kasir({
       setCart({});
       setSelectedServiceCodes([]);
       setReceived("");
+      setCustomerName("");
+      setCustomerPhone("");
     } catch (err) {
       setMessage(err.message || "Gagal memproses pembayaran.");
     } finally {
@@ -562,6 +599,31 @@ export default function Kasir({
           <p className="kasir-cart__total">
             Total <strong>{rupiah(total)}</strong>
           </p>
+          {lines.length > 0 && (
+            <>
+              <label className="kasir-cart__received">
+                Nama Pembeli (Opsional)
+                <input
+                  value={customerName}
+                  disabled={paying}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  placeholder="Pelanggan Walk-in"
+                  className="kasir-cart__received-input"
+                />
+              </label>
+              <label className="kasir-cart__received">
+                No. WA Pembeli (Opsional)
+                <input
+                  type="tel"
+                  value={customerPhone}
+                  disabled={paying}
+                  onChange={(e) => setCustomerPhone(e.target.value)}
+                  placeholder="08xx (otomatis terhubung ke akun member)"
+                  className="kasir-cart__received-input"
+                />
+              </label>
+            </>
+          )}
           <div>
             <h3 className="kasir-cart__method-title">Metode Bayar</h3>
             <div className="kasir-cart__methods">

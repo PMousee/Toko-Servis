@@ -2,8 +2,8 @@ import { requireAuth } from "../../../../src/lib/api/auth.js";
 import { fail, ok, translateDbError } from "../../../../src/lib/api/http.js";
 import { STATUS_LABELS } from "../../../../src/lib/api/mappers.js";
 
-const DATE_FMT = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" });
-const SHORT_DATE_FMT = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short" });
+const DATE_FMT = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", year: "numeric" });
+const SHORT_DATE_FMT = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short" });
 const rp = (n) => `Rp ${Number(n || 0).toLocaleString("id-ID")}`;
 
 export async function GET() {
@@ -73,6 +73,8 @@ export async function GET() {
         id: `#${t.code}`,
         code: t.code,
         type: "Servis",
+        rawStatus: t.status,
+        unitName: t.unit_name,
         title: `${t.unit_name} — ${t.complaint}`,
         meta: `${DATE_FMT.format(new Date(t.created_at))}${costText}${warrantyText}`,
         badge: STATUS_LABELS[t.status] || t.status,
@@ -137,6 +139,7 @@ export async function GET() {
     }
   }
   for (const s of saleList) {
+    if (s.payment_status !== "paid") continue;
     for (const item of s.sale_items || []) {
       if (!["HP", "Laptop"].includes(item.product_category)) continue;
       const key = item.product_name.toLowerCase();

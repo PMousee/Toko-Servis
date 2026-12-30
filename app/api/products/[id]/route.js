@@ -2,6 +2,7 @@ import { requireAdmin, requireAuth, requireKasirOrAdmin } from "../../../../src/
 import { fail, formatZodError, ok, parseJson, translateDbError } from "../../../../src/lib/api/http.js";
 import { mapProductForFrontend } from "../../../../src/lib/api/mappers.js";
 import { updateProductSchema } from "../../../../src/lib/api/validators.js";
+import { isStaffRole } from "../../../../src/lib/roles.js";
 
 function parseId(raw) {
   const n = Number(raw);
@@ -20,7 +21,8 @@ export async function GET(_request, { params }) {
   if (error) return fail(translateDbError(error, "Gagal memuat produk."), 500);
   if (!data) return fail("Produk tidak ditemukan.", 404);
 
-  return ok({ product: mapProductForFrontend(data) });
+  const includeCost = isStaffRole(auth.profile?.role);
+  return ok({ product: mapProductForFrontend(data, { includeCost }) });
 }
 
 export async function PATCH(request, { params }) {
@@ -42,8 +44,9 @@ export async function PATCH(request, { params }) {
     if (patch.spec.toLowerCase().includes("second")) patch.condition = "Second";
     else if (patch.spec.toLowerCase().includes("baru")) patch.condition = "Baru";
   }
-  if (patch.price !== undefined && patch.cost_price === undefined) {
-    patch.cost_price = Math.round(patch.price * 0.75);
+  // Never overwrite an existing real cost_price unless explicitly provided by staff
+  if (patch.cost_price === undefined) {
+    delete patch.cost_price;
   }
   if (patch.images !== undefined) {
     patch.images = {
@@ -64,7 +67,7 @@ export async function PATCH(request, { params }) {
   if (error) return fail(translateDbError(error, "Gagal memperbarui produk."), 400);
   if (!data) return fail("Produk tidak ditemukan.", 404);
 
-  return ok({ product: mapProductForFrontend(data), message: "Produk berhasil diperbarui." });
+  return ok({ product: mapProductForFrontend(data, { includeCost: true }), message: "Produk berhasil diperbarui." });
 }
 
 export async function DELETE(_request, { params }) {

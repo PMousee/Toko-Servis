@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Camera,
   Check,
@@ -47,6 +47,7 @@ function mapApiTicket(t) {
     code: t.code,
     unit: t.unit_name,
     rawStatus: t.status,
+    canDecide: Boolean(t.can_decide),
     status,
     statusLabel,
     receivedAt: formatTimeId(t.created_at),
@@ -131,6 +132,9 @@ export default function Lacak({ store, initialQuery = "" }) {
   const [searchedQuery, setSearchedQuery] = useState("");
   const [actionMsg, setActionMsg] = useState("");
   const [deciding, setDeciding] = useState(false);
+  const userSelectedRef = useRef(false);
+  const prevInitialQueryRef = useRef(initialQuery);
+  const lastAutoLoadedRef = useRef("");
 
   const { trackService, respondApproval, liveTick = 0 } = store;
 
@@ -170,13 +174,25 @@ export default function Lacak({ store, initialQuery = "" }) {
   }, [activeCode, liveTick, trackService]);
 
   useEffect(() => {
+    // If parent explicitly navigated with a new initialQuery, reset manual lock and load it
+    if (initialQuery && initialQuery !== prevInitialQueryRef.current) {
+      prevInitialQueryRef.current = initialQuery;
+      userSelectedRef.current = false;
+      lastAutoLoadedRef.current = "";
+    }
+
+    // Never overwrite a ticket the user manually searched or clicked
+    if (userSelectedRef.current) return;
+
     const target = initialQuery || defaultCode;
-    if (!target) return;
+    if (!target || lastAutoLoadedRef.current === target) return;
+    lastAutoLoadedRef.current = target;
 
     let active = true;
     trackService(target)
       .then((ticket) => {
         if (!active) return;
+        setQuery(target);
         setCurrent(mapApiTicket(ticket));
         setActiveCode(ticket.code);
         setNotFound(false);
@@ -198,11 +214,13 @@ export default function Lacak({ store, initialQuery = "" }) {
 
   const handleSearch = (e) => {
     e.preventDefault();
+    userSelectedRef.current = true;
     setActionMsg("");
     loadTicket(query);
   };
 
   const pickSample = (code) => {
+    userSelectedRef.current = true;
     setQuery(code);
     setActionMsg("");
     loadTicket(code);
@@ -362,7 +380,7 @@ export default function Lacak({ store, initialQuery = "" }) {
                 Garansi servis 30 hari berlaku setelah unit diambil. Kamu bisa menolak tanpa biaya pengecekan.
               </p>
 
-              {current.status === "approval" && (
+              {current.status === "approval" && current.canDecide && (
                 <div className="lacak-actions">
                   <button
                     type="button"
@@ -381,6 +399,12 @@ export default function Lacak({ store, initialQuery = "" }) {
                     {deciding ? "Memproses..." : "Setujui Biaya"}
                   </button>
                 </div>
+              )}
+
+              {current.status === "approval" && !current.canDecide && (
+                <p className="lacak-action-msg">
+                  Persetujuan biaya hanya dapat dilakukan oleh akun pemilik unit ini (atau secara lisan di toko untuk servis walk-in).
+                </p>
               )}
 
               {current.status === "ready" && (

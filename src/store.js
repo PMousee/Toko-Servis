@@ -366,7 +366,12 @@ export default function useStore(user) {
       method: "PATCH",
       body,
     });
-    setServices((prev) => prev.map((s) => (s.code === code ? res.ticket : s)));
+    if (res?.ticket && Number(res.ticket.step ?? 0) >= 5) {
+      setServices((prev) => prev.filter((s) => s.code !== code));
+      setQueueCount((c) => Math.max(0, c - 1));
+    } else if (res?.ticket) {
+      setServices((prev) => prev.map((s) => (s.code === code ? res.ticket : s)));
+    }
     setLiveTick((n) => n + 1);
     return res;
   };
@@ -401,13 +406,22 @@ export default function useStore(user) {
     return res;
   };
 
-  const checkoutKasir = async ({ lines = [], serviceCodes = [], method = "Tunai", amountReceived = null }) => {
+  const checkoutKasir = async ({
+    lines = [],
+    serviceCodes = [],
+    method = "Tunai",
+    amountReceived = null,
+    customerName = "",
+    customerPhone = "",
+  }) => {
     let saleRes = null;
     const handoverResults = [];
 
     try {
       if (lines.length > 0) {
         const isProductOnly = serviceCodes.length === 0;
+        const cleanName = customerName?.trim();
+        const cleanPhone = customerPhone?.trim();
         const payload = {
           items: lines.map((l) => ({
             product_id: l.id,
@@ -419,6 +433,8 @@ export default function useStore(user) {
             isProductOnly && method === "Tunai" && amountReceived !== "" && amountReceived !== null
               ? Number(amountReceived)
               : null,
+          ...(cleanName ? { customer_name: cleanName } : {}),
+          ...(cleanPhone ? { customer_phone: cleanPhone } : {}),
         };
         saleRes = await apiRequest("/api/sales", { method: "POST", body: payload });
       }

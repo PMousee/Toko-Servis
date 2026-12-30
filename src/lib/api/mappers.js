@@ -29,18 +29,31 @@ export const STATUS_LABELS = {
 };
 
 const DAYS_ID = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+const WIB_TZ = "Asia/Jakarta";
+const WIB_DATE_KEY_FMT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: WIB_TZ,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+function getWibDayLabel(date) {
+  const wib = new Date(date.getTime() + 7 * 60 * 60 * 1000);
+  return DAYS_ID[wib.getUTCDay()];
+}
 
 export function formatTimeId(isoString) {
   if (!isoString) return "-";
   const d = new Date(isoString);
   if (Number.isNaN(d.getTime())) return "-";
   const now = new Date();
-  const time = d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
-  if (d.toDateString() === now.toDateString()) return `Hari ini ${time}`;
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  if (d.toDateString() === yesterday.toDateString()) return `Kemarin ${time}`;
-  return `${d.toLocaleDateString("id-ID", { day: "numeric", month: "short" })}, ${time}`;
+  const time = d.toLocaleTimeString("id-ID", { timeZone: WIB_TZ, hour: "2-digit", minute: "2-digit" });
+  const targetDayKey = WIB_DATE_KEY_FMT.format(d);
+  const todayKey = WIB_DATE_KEY_FMT.format(now);
+  if (targetDayKey === todayKey) return `Hari ini ${time}`;
+  const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  if (targetDayKey === WIB_DATE_KEY_FMT.format(yesterday)) return `Kemarin ${time}`;
+  return `${d.toLocaleDateString("id-ID", { timeZone: WIB_TZ, day: "numeric", month: "short" })}, ${time}`;
 }
 
 export function formatWaitingLabel(isoString, status) {
@@ -107,7 +120,7 @@ export function mapSaleRowsForAdmin(sales) {
   const rows = [];
   for (const sale of sales || []) {
     const date = new Date(sale.created_at);
-    const day = DAYS_ID[date.getDay()];
+    const day = getWibDayLabel(date);
     const items = Array.isArray(sale.sale_items) ? sale.sale_items : [];
     for (const item of items) {
       rows.push({
@@ -134,7 +147,7 @@ export function mapSaleRowsForAdmin(sales) {
   return rows;
 }
 
-export function mapProductForFrontend(p) {
+export function mapProductForFrontend(p, { includeCost = false } = {}) {
   const stock = Number(p.stock ?? 0);
   const threshold = Number(p.low_stock_threshold ?? 5);
   const rawImages = p.images && typeof p.images === "object" ? p.images : {};
@@ -145,7 +158,7 @@ export function mapProductForFrontend(p) {
     back: rawImages.back || "",
   };
   const primaryImage = images.front || images.side || images.back || p.image_url || "";
-  return {
+  const mapped = {
     id: p.id,
     slug: p.slug,
     category: p.category,
@@ -155,7 +168,6 @@ export function mapProductForFrontend(p) {
     description: p.description || p.spec || "",
     condition: p.condition || "Baru",
     price: Number(p.price || 0),
-    cost_price: Number(p.cost_price || 0),
     stock,
     stockCount: stock,
     stockLabel: stock === 0 ? "Stok Habis" : stock <= threshold ? "Stok Terbatas" : "Tersedia",
@@ -176,4 +188,8 @@ export function mapProductForFrontend(p) {
     image_url: primaryImage,
     images,
   };
+  if (includeCost) {
+    mapped.cost_price = Number(p.cost_price || 0);
+  }
+  return mapped;
 }

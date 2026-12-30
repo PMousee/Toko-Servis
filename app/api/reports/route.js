@@ -4,26 +4,30 @@ import { saveFinancialReportSchema } from "../../../src/lib/api/validators.js";
 
 const ALL_METHODS = ["Tunai", "QRIS", "Transfer", "Cicilan", "E-Wallet", "Kartu Kredit"];
 const DIGITAL_METHODS = new Set(["QRIS", "Transfer", "E-Wallet", "Kartu Kredit"]);
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+function getWibPeriodRange(period) {
+  // Compute midnight boundaries explicitly in WIB (UTC+7) so Vercel UTC servers match local Indonesia day cutoffs
+  const nowWib = new Date(Date.now() + WIB_OFFSET_MS);
+  const y = nowWib.getUTCFullYear();
+  const m = nowWib.getUTCMonth();
+  const d = nowWib.getUTCDate();
+
+  if (period === "7d") {
+    return { start: new Date(Date.UTC(y, m, d - 6) - WIB_OFFSET_MS), opDays: 7 };
+  }
+  if (period === "month") {
+    return { start: new Date(Date.UTC(y, m, 1) - WIB_OFFSET_MS), opDays: d };
+  }
+  return { start: new Date(Date.UTC(y, m, d) - WIB_OFFSET_MS), opDays: 1 };
+}
 
 export async function GET(request) {
   const auth = await requireAdmin();
   if (auth.errorResponse) return auth.errorResponse;
 
   const period = request.nextUrl.searchParams.get("period") || "today";
-  const now = new Date();
-  let start;
-  let opDays = 1;
-
-  if (period === "7d") {
-    start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
-    opDays = 7;
-  } else if (period === "month") {
-    start = new Date(now.getFullYear(), now.getMonth(), 1);
-    opDays = now.getDate();
-  } else {
-    start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    opDays = 1;
-  }
+  const { start, opDays } = getWibPeriodRange(period);
 
   const [
     { data: sales, error: sErr },
@@ -46,7 +50,7 @@ export async function GET(request) {
       .gte("paid_at", start.toISOString()),
     auth.supabase
       .from("sales_returns")
-      .select("id, refund_amount, created_at")
+      .select("id, qty, refund_amount, restock_item, created_at, sale_items(unit_cost, unit_price)")
       .gte("created_at", start.toISOString()),
     auth.supabase.from("products").select("stock, cost_price, price"),
     auth.supabase.from("sales").select("payment_method, total_amount").eq("payment_status", "paid"),
@@ -66,7 +70,7 @@ export async function GET(request) {
 
   // --- 1. Laba Rugi (Period) ---
   let goods = 0;
-  let cogs = 0;
+  let grossCogs = 0;
   let cashSalesIn = 0;
   let digitalSalesIn = 0;
   let creditSalesReceivable = 0;
@@ -85,7 +89,7 @@ export async function GET(request) {
 
     for (const item of sale.sale_items || []) {
       const unitCost = Number(item.unit_cost || 0) || Math.round(Number(item.unit_price || 0) * 0.75);
-      cogs += unitCost * Number(item.qty || 1);
+      grossCogs += unitCost * Number(item.qty || 1);
     }
   }
 
@@ -102,7 +106,19 @@ export async function GET(request) {
     else if (pay.payment_method === "Cicilan") creditServiceReceivable += amt;
   }
 
-  const returnsTotal = (returns || []).reduce((acc, r) => acc + Number(r.refund_amount || 0), 0);
+  // Reverse COGS for returned items that were restocked back into inventory
+  let returnsTotal = 0;
+  let restockedCogs = 0;
+  for (const r of returns || []) {
+    returnsTotal += Number(r.refund_amount || 0);
+    if (r.restock_item) {
+      const si = r.sale_items;
+      const unitCost = Number(si?.unit_cost || 0) || Math.round(Number(si?.unit_price || 0) * 0.75);
+      restockedCogs += unitCost * Number(r.qty || 1);
+    }
+  }
+
+  const cogs = Math.max(0, grossCogs - restockedCogs);
   const netGoods = Math.max(0, goods - returnsTotal);
   const totalRevenue = netGoods + serviceRevenue;
   const grossProfit = totalRevenue - cogs;

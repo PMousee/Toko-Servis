@@ -228,9 +228,10 @@ export default function ProdukDetail({ store, user, product, onBack }) {
   });
   const [buyOpen, setBuyOpen] = useState(false);
   const [notice, setNotice] = useState("");
+  const safeQty = stockCount > 0 ? Math.min(qty, stockCount) : 1;
 
   const askStock = () => {
-    const text = `Halo Customer Service NexService, apakah stok ${product.name} (${variant}) sebanyak ${qty} unit masih tersedia?`;
+    const text = `Halo Customer Service NexService, apakah stok ${product.name} (${variant}) sebanyak ${safeQty} unit masih tersedia?`;
     window.open(`https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(text).catch(() => {});
@@ -327,17 +328,17 @@ export default function ProdukDetail({ store, user, product, onBack }) {
               <div className="pdetail-qty">
                 <button
                   type="button"
-                  onClick={() => setQty((n) => Math.max(1, n - 1))}
-                  disabled={qty <= 1}
+                  onClick={() => setQty(Math.max(1, safeQty - 1))}
+                  disabled={safeQty <= 1}
                   aria-label="Kurangi jumlah"
                 >
                   <Minus />
                 </button>
-                <span>{qty}</span>
+                <span>{safeQty}</span>
                 <button
                   type="button"
-                  onClick={() => setQty((n) => Math.min(Math.max(1, stockCount), n + 1))}
-                  disabled={qty >= stockCount}
+                  onClick={() => setQty(Math.min(Math.max(1, stockCount), safeQty + 1))}
+                  disabled={safeQty >= stockCount}
                   aria-label="Tambah jumlah"
                 >
                   <Plus />
@@ -396,7 +397,7 @@ export default function ProdukDetail({ store, user, product, onBack }) {
           user={user}
           product={product}
           variant={variant}
-          qty={qty}
+          qty={safeQty}
           onClose={() => setBuyOpen(false)}
         />
       )}
