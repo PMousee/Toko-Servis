@@ -132,10 +132,41 @@ export const handoverServiceSchema = z.object({
   payment_method: paymentMethodEnum.optional().default("Tunai"),
 });
 
-export const trackingDecisionSchema = z.object({
-  code: z.string().trim().min(3, "Kode servis wajib diisi."),
-  decision: z.enum(["approve", "reject"]),
-});
+export const returnDeliveryMethodEnum = z.enum([
+  "Ambil di Tempat",
+  "Antar Kurir NexService",
+  "Kirim via Ekspedisi",
+]);
+
+export const serviceApprovalPaymentEnum = z.enum(["Tunai", "Transfer", "QRIS"]);
+
+export const trackingDecisionSchema = z
+  .object({
+    code: z.string().trim().min(3, "Kode servis wajib diisi."),
+    decision: z.enum(["approve", "reject"]),
+    return_delivery_method: returnDeliveryMethodEnum.optional(),
+    return_address: z.string().trim().max(500, "Alamat pengiriman terlalu panjang.").optional().default(""),
+    payment_method: serviceApprovalPaymentEnum.optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.decision !== "approve") return;
+    const delivery = data.return_delivery_method || "Ambil di Tempat";
+    const needsShipping = delivery === "Antar Kurir NexService" || delivery === "Kirim via Ekspedisi";
+    if (needsShipping && data.return_address.trim().length < 5) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["return_address"],
+        message: "Alamat pengiriman lengkap wajib diisi untuk pengantaran kurir atau ekspedisi.",
+      });
+    }
+    if (delivery === "Kirim via Ekspedisi" && data.payment_method === "Tunai") {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["payment_method"],
+        message: "Pengiriman via ekspedisi hanya mendukung pembayaran Transfer atau QRIS.",
+      });
+    }
+  });
 
 export const createPosSaleSchema = z.object({
   items: z

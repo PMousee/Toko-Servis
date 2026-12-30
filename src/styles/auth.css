@@ -2957,6 +2957,141 @@
   color: #1e40af;
 }
 
+.lacak-approval-box {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.lacak-approval-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.lacak-delivery-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.lacak-delivery-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  text-align: left;
+  border-radius: 12px;
+  border: 1.5px solid #e2e8f0;
+  background-color: var(--color-white);
+  padding: 0.7rem 0.85rem;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.lacak-delivery-btn:hover {
+  border-color: #93c5fd;
+  background-color: #f8fafc;
+}
+
+.lacak-delivery-btn--active {
+  border-color: var(--color-blue-dark);
+  background-color: #eff6ff;
+}
+
+.lacak-delivery-btn__icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background-color: #f1f5f9;
+  color: var(--color-blue-dark);
+}
+
+.lacak-delivery-btn--active .lacak-delivery-btn__icon {
+  background-color: var(--color-blue-dark);
+  color: var(--color-white);
+}
+
+.lacak-delivery-btn__icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.lacak-delivery-btn__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  min-width: 0;
+}
+
+.lacak-delivery-btn__text strong {
+  font-size: 0.86rem;
+  color: #0f172a;
+}
+
+.lacak-delivery-btn__text span {
+  font-size: 0.76rem;
+  line-height: 1.35;
+  color: #64748b;
+}
+
+.lacak-delivery-summary {
+  margin-top: 0.9rem;
+  border-radius: 12px;
+  border: 1px solid #dbeafe;
+  background-color: #f8fbff;
+  padding: 0.8rem 0.95rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  font-size: 0.82rem;
+}
+
+.lacak-delivery-summary__row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.2rem 0.75rem;
+  color: #475569;
+}
+
+.lacak-delivery-summary__row strong {
+  color: #0f172a;
+  text-align: right;
+}
+
+.lacak-wa-btn {
+  margin-top: 0.35rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  border-radius: 12px;
+  background-color: #16a34a;
+  color: var(--color-white);
+  padding: 0.72rem 1rem;
+  font-size: 0.86rem;
+  font-weight: 700;
+  text-decoration: none;
+  transition: filter 0.15s ease;
+}
+
+.lacak-wa-btn:hover {
+  filter: brightness(1.06);
+}
+
+.lacak-wa-btn svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+
 .lacak-photo-head {
   display: flex;
   align-items: baseline;
@@ -3602,6 +3737,16 @@
 
   .lacak-actions {
     grid-template-columns: 1fr;
+  }
+
+  .lacak-delivery-summary__row {
+    flex-direction: column;
+    gap: 0.1rem;
+  }
+
+  .lacak-delivery-summary__row strong {
+    text-align: left;
+    overflow-wrap: anywhere;
   }
 
   .lacak-summary__meta {

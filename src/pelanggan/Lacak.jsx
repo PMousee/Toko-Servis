@@ -4,12 +4,104 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  MessageSquareText,
+  Package,
   Search,
   Smartphone,
+  Store,
+  Truck,
 } from "lucide-react";
 import { formatTimeId, STATUS_LABELS, STATUS_TO_STEP } from "../lib/api/mappers.js";
 
 const rupiah = (n) => `Rp ${Number(n || 0).toLocaleString("id-ID")}`;
+const WA_NUMBER = process.env.NEXT_PUBLIC_STORE_WHATSAPP || "6289699128498";
+
+const RETURN_DELIVERY_OPTIONS = [
+  {
+    id: "Ambil di Tempat",
+    title: "Siap Diambil di Tempat",
+    desc: "Ambil langsung di NexService, Jl. Braga No.50.",
+    icon: Store,
+  },
+  {
+    id: "Antar Kurir NexService",
+    title: "Diantar Kurir NexService",
+    desc: "Unit diantar kurir NexService ke alamat Anda.",
+    icon: Truck,
+  },
+  {
+    id: "Kirim via Ekspedisi",
+    title: "Dikirim via Ekspedisi",
+    desc: "Dikirim via ekspedisi dengan packing aman.",
+    icon: Package,
+  },
+];
+
+const SHIPPING_DELIVERIES = new Set(["Antar Kurir NexService", "Kirim via Ekspedisi"]);
+const WA_PAYMENT_METHODS = new Set(["Transfer", "QRIS"]);
+
+function getPaymentOptions(deliveryMethod) {
+  if (deliveryMethod === "Kirim via Ekspedisi") {
+    return [
+      { id: "Transfer", label: "Transfer Bank" },
+      { id: "QRIS", label: "QRIS" },
+    ];
+  }
+  if (deliveryMethod === "Antar Kurir NexService") {
+    return [
+      { id: "Transfer", label: "Transfer Bank" },
+      { id: "QRIS", label: "QRIS" },
+      { id: "Tunai", label: "Tunai (Bayar ke Kurir)" },
+    ];
+  }
+  return [
+    { id: "Tunai", label: "Tunai (Bayar di Kasir)" },
+    { id: "Transfer", label: "Transfer Bank" },
+    { id: "QRIS", label: "QRIS" },
+  ];
+}
+
+function getDefaultReturnDelivery(ticket) {
+  if (ticket?.returnDeliveryMethod) return ticket.returnDeliveryMethod;
+  if (ticket?.deliveryMethod === "Dijemput Kurir NexService") return "Antar Kurir NexService";
+  if (ticket?.deliveryMethod === "Kirim via Ekspedisi") return "Kirim via Ekspedisi";
+  return "Ambil di Tempat";
+}
+
+function getDefaultPaymentMethod(deliveryMethod, savedPayment) {
+  if (savedPayment) {
+    if (deliveryMethod === "Kirim via Ekspedisi" && savedPayment === "Tunai") return "Transfer";
+    return savedPayment;
+  }
+  return SHIPPING_DELIVERIES.has(deliveryMethod) ? "Transfer" : "Tunai";
+}
+
+function buildServiceWaUrl(ticket, { customerName, customerPhone, delivery, address, paymentMethod }) {
+  const workLabel = ticket.diagnosisWork || ticket.complaint || "-";
+  const lines = [
+    "Halo Customer Service NexService, saya telah menyetujui biaya servis dan ingin konfirmasi ongkir serta pembayaran berikut:",
+    "",
+    "*Detail Servis*",
+    `- Kode Servis: #${ticket.code}`,
+    `- Perangkat: ${ticket.unit}`,
+    `- Diagnosa / Pekerjaan: ${workLabel}`,
+    `- Biaya Servis: ${rupiah(ticket.total)}`,
+    "- Biaya Pengiriman: Menunggu informasi dari Customer Service",
+    `- Estimasi Total: ${rupiah(ticket.total)} + Biaya Pengiriman`,
+    "",
+    "*Pengantaran & Pembayaran*",
+    `- Pengantaran Unit Selesai: ${delivery}`,
+    ...(address ? [`- Alamat Pengiriman: ${address}`] : []),
+    `- Metode Pembayaran: ${paymentMethod}`,
+    "",
+    "*Identitas Pelanggan*",
+    `- Nama: ${customerName || "-"}`,
+    `- No. WhatsApp: ${customerPhone || "-"}`,
+    "",
+    `Mohon informasi biaya pengiriman serta detail pembayaran ${paymentMethod} untuk servis #${ticket.code}. Terima kasih!`,
+  ];
+  return `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(lines.join("\n"))}`;
+}
 
 function mapApiTicket(t) {
   if (!t) return null;
@@ -43,11 +135,23 @@ function mapApiTicket(t) {
     return "pending";
   };
 
+  const returnDeliveryMethod = t.return_delivery_method || "";
+  const isShippingReturn = SHIPPING_DELIVERIES.has(returnDeliveryMethod);
+
   return {
     code: t.code,
     unit: t.unit_name,
     rawStatus: t.status,
     canDecide: Boolean(t.can_decide),
+    customerName: t.customer_name || "",
+    customerPhone: t.customer_phone || "",
+    complaint: t.complaint || "",
+    diagnosisWork: t.diagnosis_work || "",
+    deliveryMethod: t.delivery_method || "Antar Sendiri ke Toko",
+    pickupAddress: t.pickup_address || "",
+    returnDeliveryMethod,
+    returnAddress: t.return_address || "",
+    preferredPaymentMethod: t.preferred_payment_method || "",
     status,
     statusLabel,
     receivedAt: formatTimeId(t.created_at),
@@ -100,9 +204,13 @@ function mapApiTicket(t) {
         title: "Pengerjaan & Ambil Unit",
         desc:
           t.status === "diambil"
-            ? "Sudah dibayar di kasir & unit telah diserahkan"
+            ? isShippingReturn
+              ? `Pembayaran selesai & unit diserahkan via ${returnDeliveryMethod}`
+              : "Sudah dibayar di kasir & unit telah diserahkan"
             : t.status === "siap_diambil"
-              ? "Unit selesai — silakan bayar di kasir & ambil di Jl. Braga No.50"
+              ? isShippingReturn
+                ? `Unit selesai — siap dikirim via ${returnDeliveryMethod} (${t.preferred_payment_method || "Transfer/QRIS"})`
+                : "Unit selesai — silakan bayar di kasir & ambil di Jl. Braga No.50"
               : "Garansi servis 30 hari setelah selesai",
         time:
           logsByStatus.siap_diambil || logsByStatus.diambil
@@ -116,7 +224,7 @@ function mapApiTicket(t) {
   };
 }
 
-export default function Lacak({ store, initialQuery = "" }) {
+export default function Lacak({ store, user, initialQuery = "" }) {
   const pills = (store?.customerSummary?.history || [])
     .filter((h) => h.type === "Servis" && h.code)
     .slice(0, 4)
@@ -131,12 +239,33 @@ export default function Lacak({ store, initialQuery = "" }) {
   const [notFound, setNotFound] = useState(false);
   const [searchedQuery, setSearchedQuery] = useState("");
   const [actionMsg, setActionMsg] = useState("");
+  const [approvalError, setApprovalError] = useState("");
   const [deciding, setDeciding] = useState(false);
+  const [returnDelivery, setReturnDelivery] = useState("Ambil di Tempat");
+  const [returnAddress, setReturnAddress] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("Tunai");
+  const initializedTicketCodeRef = useRef("");
   const userSelectedRef = useRef(false);
   const prevInitialQueryRef = useRef(initialQuery);
   const lastAutoLoadedRef = useRef("");
 
   const { trackService, respondApproval, liveTick = 0 } = store;
+  const fallbackAddress = store?.customerSummary?.profile?.address || user?.address || "";
+
+  const syncApprovalDefaults = useCallback(
+    (mapped) => {
+      if (!mapped || mapped.code === initializedTicketCodeRef.current) return;
+      const defDelivery = getDefaultReturnDelivery(mapped);
+      const defPayment = getDefaultPaymentMethod(defDelivery, mapped.preferredPaymentMethod);
+      const defAddr = mapped.returnAddress || mapped.pickupAddress || fallbackAddress;
+      setReturnDelivery(defDelivery);
+      setPaymentMethod(defPayment);
+      setReturnAddress(defAddr);
+      setApprovalError("");
+      initializedTicketCodeRef.current = mapped.code;
+    },
+    [fallbackAddress],
+  );
 
   const loadTicket = useCallback(
     async (searchText) => {
@@ -147,8 +276,10 @@ export default function Lacak({ store, initialQuery = "" }) {
       setSearchedQuery(clean);
       try {
         const ticket = await trackService(clean);
-        setCurrent(mapApiTicket(ticket));
+        const mapped = mapApiTicket(ticket);
+        setCurrent(mapped);
         setActiveCode(ticket.code);
+        syncApprovalDefaults(mapped);
       } catch {
         setCurrent(null);
         setNotFound(true);
@@ -156,7 +287,7 @@ export default function Lacak({ store, initialQuery = "" }) {
         setLoading(false);
       }
     },
-    [trackService],
+    [trackService, syncApprovalDefaults],
   );
 
   // Silent real-time refresh for the currently viewed ticket when store updates
@@ -192,10 +323,12 @@ export default function Lacak({ store, initialQuery = "" }) {
     trackService(target)
       .then((ticket) => {
         if (!active) return;
+        const mapped = mapApiTicket(ticket);
         setQuery(target);
-        setCurrent(mapApiTicket(ticket));
+        setCurrent(mapped);
         setActiveCode(ticket.code);
         setNotFound(false);
+        syncApprovalDefaults(mapped);
       })
       .catch(() => {
         if (!active) return;
@@ -210,12 +343,13 @@ export default function Lacak({ store, initialQuery = "" }) {
     return () => {
       active = false;
     };
-  }, [initialQuery, defaultCode, trackService]);
+  }, [initialQuery, defaultCode, trackService, syncApprovalDefaults]);
 
   const handleSearch = (e) => {
     e.preventDefault();
     userSelectedRef.current = true;
     setActionMsg("");
+    setApprovalError("");
     loadTicket(query);
   };
 
@@ -223,17 +357,51 @@ export default function Lacak({ store, initialQuery = "" }) {
     userSelectedRef.current = true;
     setQuery(code);
     setActionMsg("");
+    setApprovalError("");
     loadTicket(code);
   };
 
+  const handleSelectReturnDelivery = (nextDelivery) => {
+    setReturnDelivery(nextDelivery);
+    setApprovalError("");
+    const validPayments = getPaymentOptions(nextDelivery).map((p) => p.id);
+    if (!validPayments.includes(paymentMethod)) {
+      setPaymentMethod(validPayments[0]);
+    } else if (SHIPPING_DELIVERIES.has(nextDelivery) && paymentMethod === "Tunai" && nextDelivery === "Kirim via Ekspedisi") {
+      setPaymentMethod("Transfer");
+    }
+  };
+
+  const isShippingSelected = SHIPPING_DELIVERIES.has(returnDelivery);
+  const willRedirectToWa = isShippingSelected && WA_PAYMENT_METHODS.has(paymentMethod);
+  const paymentOptions = getPaymentOptions(returnDelivery);
+
   const handleDecision = async (decision) => {
     if (!current || deciding) return;
-    setDeciding(true);
+    setApprovalError("");
     setActionMsg("");
+
+    if (decision === "approve" && isShippingSelected && returnAddress.trim().length < 5) {
+      setApprovalError("Mohon isi alamat pengiriman lengkap terlebih dahulu.");
+      return;
+    }
+
+    setDeciding(true);
     try {
-      const res = await respondApproval(current.code, decision);
+      const res = await respondApproval(
+        current.code,
+        decision,
+        decision === "approve"
+          ? {
+              returnDeliveryMethod: returnDelivery,
+              returnAddress: isShippingSelected ? returnAddress.trim() : "",
+              paymentMethod,
+            }
+          : {},
+      );
+      const updated = res?.ticket ? mapApiTicket(res.ticket) : current;
       if (res?.ticket) {
-        setCurrent(mapApiTicket(res.ticket));
+        setCurrent(updated);
       }
       setActionMsg(
         res?.message ||
@@ -241,12 +409,40 @@ export default function Lacak({ store, initialQuery = "" }) {
             ? "Terima kasih! Biaya disetujui, teknisi akan segera mengerjakan unit kamu."
             : "Perbaikan ditolak. Unit dapat diambil kembali tanpa biaya pengecekan."),
       );
+
+      if (decision === "approve" && willRedirectToWa) {
+        const waUrl = buildServiceWaUrl(updated, {
+          customerName: updated.customerName || user?.name || "",
+          customerPhone: updated.customerPhone || user?.phone || "",
+          delivery: returnDelivery,
+          address: returnAddress.trim(),
+          paymentMethod,
+        });
+        const opened = window.open(waUrl, "_blank", "noopener,noreferrer");
+        if (!opened) {
+          window.location.assign(waUrl);
+        }
+      }
     } catch (err) {
-      setActionMsg(err.message || "Gagal menyimpan keputusan.");
+      setApprovalError(err.message || "Gagal menyimpan keputusan.");
     } finally {
       setDeciding(false);
     }
   };
+
+  const savedIsShipping = SHIPPING_DELIVERIES.has(current?.returnDeliveryMethod || "");
+  const savedNeedsWa =
+    savedIsShipping && WA_PAYMENT_METHODS.has(current?.preferredPaymentMethod || "");
+  const savedWaUrl =
+    current && savedIsShipping
+      ? buildServiceWaUrl(current, {
+          customerName: current.customerName || user?.name || "",
+          customerPhone: current.customerPhone || user?.phone || "",
+          delivery: current.returnDeliveryMethod,
+          address: current.returnAddress || current.pickupAddress || "",
+          paymentMethod: current.preferredPaymentMethod || "Transfer",
+        })
+      : "";
 
   const badgeTone =
     current?.status === "ready"
@@ -370,10 +566,18 @@ export default function Lacak({ store, initialQuery = "" }) {
                     <dd>{price > 0 ? rupiah(price) : "Cek Dulu"}</dd>
                   </div>
                 ))}
-                <div className="lacak-cost-total">
-                  <dt>Total Biaya Final</dt>
-                  <dd>{current.total > 0 ? rupiah(current.total) : "Menunggu Cek"}</dd>
-                </div>
+                {!(current.status === "approval" && current.canDecide && isShippingSelected) && (
+                  <div className="lacak-cost-total">
+                    <dt>{savedIsShipping ? "Estimasi Total" : "Total Biaya Final"}</dt>
+                    <dd>
+                      {current.total > 0
+                        ? savedIsShipping
+                          ? `${rupiah(current.total)} + Ongkir`
+                          : rupiah(current.total)
+                        : "Menunggu Cek"}
+                    </dd>
+                  </div>
+                )}
               </dl>
 
               <p className="lacak-warranty">
@@ -381,23 +585,124 @@ export default function Lacak({ store, initialQuery = "" }) {
               </p>
 
               {current.status === "approval" && current.canDecide && (
-                <div className="lacak-actions">
-                  <button
-                    type="button"
-                    disabled={deciding}
-                    onClick={() => handleDecision("reject")}
-                    className="lacak-btn lacak-btn--reject"
-                  >
-                    {deciding ? "Memproses..." : "Tolak"}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={deciding}
-                    onClick={() => handleDecision("approve")}
-                    className="lacak-btn lacak-btn--approve"
-                  >
-                    {deciding ? "Memproses..." : "Setujui Biaya"}
-                  </button>
+                <div className="lacak-approval-box">
+                  <div className="lacak-approval-section">
+                    <span className="pdetail-order-label">Pengantaran Unit Setelah Selesai</span>
+                    <div className="lacak-delivery-list">
+                      {RETURN_DELIVERY_OPTIONS.map(({ id, title, desc, icon: Icon }) => {
+                        const active = returnDelivery === id;
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            disabled={deciding}
+                            onClick={() => handleSelectReturnDelivery(id)}
+                            className={`lacak-delivery-btn ${active ? "lacak-delivery-btn--active" : ""}`}
+                          >
+                            <span className="lacak-delivery-btn__icon">
+                              <Icon />
+                            </span>
+                            <span className="lacak-delivery-btn__text">
+                              <strong>{title}</strong>
+                              <span>{desc}</span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {isShippingSelected && (
+                    <label className="pdetail-order-label">
+                      Alamat Pengiriman Lengkap ({returnDelivery})
+                      <textarea
+                        required
+                        rows={2}
+                        disabled={deciding}
+                        value={returnAddress}
+                        onChange={(e) => {
+                          setReturnAddress(e.target.value);
+                          setApprovalError("");
+                        }}
+                        placeholder="Jalan, nomor rumah, RT/RW, kecamatan, patokan..."
+                        className="pdetail-order-input"
+                      />
+                    </label>
+                  )}
+
+                  <div className="lacak-approval-section">
+                    <span className="pdetail-order-label">Metode Pembayaran</span>
+                    <div className="produk-chips">
+                      {paymentOptions.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={deciding}
+                          onClick={() => {
+                            setPaymentMethod(opt.id);
+                            setApprovalError("");
+                          }}
+                          className={`produk-chip produk-chip--bordered ${
+                            paymentMethod === opt.id ? "produk-chip--active" : ""
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {isShippingSelected && (
+                    <div className="pdetail-order-total pdetail-order-total--stacked">
+                      <div className="pdetail-order-total__row">
+                        <span>Biaya Servis</span>
+                        <strong>{rupiah(current.total)}</strong>
+                      </div>
+                      <div className="pdetail-order-total__row pdetail-order-total__row--sub">
+                        <span>Biaya Pengiriman ({returnDelivery})</span>
+                        <span>Diinfokan via WhatsApp</span>
+                      </div>
+                      <div className="pdetail-order-total__row pdetail-order-total__row--est">
+                        <span>Estimasi Total</span>
+                        <strong>{rupiah(current.total)} + Ongkir</strong>
+                      </div>
+                      <p className="pdetail-order-total__note">
+                        Total akhir belum mutlak karena biaya pengiriman ditentukan melalui layanan WhatsApp sesuai alamat Anda.
+                        {willRedirectToWa
+                          ? ` Karena Anda memilih ${paymentMethod}, setelah menyetujui biaya Anda akan langsung diarahkan ke WhatsApp Customer Service.`
+                          : ""}
+                      </p>
+                    </div>
+                  )}
+
+                  {approvalError && (
+                    <p role="alert" className="booking-error">
+                      {approvalError}
+                    </p>
+                  )}
+
+                  <div className="lacak-actions">
+                    <button
+                      type="button"
+                      disabled={deciding}
+                      onClick={() => handleDecision("reject")}
+                      className="lacak-btn lacak-btn--reject"
+                    >
+                      {deciding ? "Memproses..." : "Tolak"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deciding}
+                      onClick={() => handleDecision("approve")}
+                      className="lacak-btn lacak-btn--approve"
+                    >
+                      {deciding
+                        ? "Memproses..."
+                        : willRedirectToWa
+                          ? "Setujui & Lanjut ke WA"
+                          : "Setujui Biaya"}
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -407,13 +712,56 @@ export default function Lacak({ store, initialQuery = "" }) {
                 </p>
               )}
 
+              {current.status !== "approval" && current.returnDeliveryMethod && (
+                <div className="lacak-delivery-summary">
+                  <div className="lacak-delivery-summary__row">
+                    <span>Pengantaran Selesai</span>
+                    <strong>{current.returnDeliveryMethod}</strong>
+                  </div>
+                  {current.returnAddress && (
+                    <div className="lacak-delivery-summary__row">
+                      <span>Alamat Kirim</span>
+                      <strong>{current.returnAddress}</strong>
+                    </div>
+                  )}
+                  {current.preferredPaymentMethod && (
+                    <div className="lacak-delivery-summary__row">
+                      <span>Metode Pembayaran</span>
+                      <strong>{current.preferredPaymentMethod}</strong>
+                    </div>
+                  )}
+                  {savedIsShipping && current.rawStatus !== "diambil" && (
+                    <p className="pdetail-order-total__note">
+                      Total akhir belum mutlak (+ biaya pengiriman ditentukan via WhatsApp Customer Service).
+                    </p>
+                  )}
+                  {savedIsShipping && current.rawStatus !== "diambil" && savedWaUrl && (
+                    <a
+                      href={savedWaUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="lacak-wa-btn"
+                    >
+                      <MessageSquareText />
+                      {savedNeedsWa
+                        ? `Lanjut ke WhatsApp (${current.preferredPaymentMethod} & Ongkir)`
+                        : "Konfirmasi Ongkir via WhatsApp"}
+                    </a>
+                  )}
+                </div>
+              )}
+
               {current.status === "ready" && (
                 <div className="lacak-ready-banner">
                   <CheckCircle2 />
                   <span>
                     {current.rawStatus === "diambil"
-                      ? "Pembayaran di kasir selesai dan unit telah diserahkan. Garansi servis 30 hari aktif."
-                      : "Unit sudah selesai! Silakan bayar di kasir dan ambil unit di NexService, Jl. Braga No.50."}
+                      ? savedIsShipping
+                        ? `Pembayaran selesai dan unit telah dikirim via ${current.returnDeliveryMethod}. Garansi servis 30 hari aktif.`
+                        : "Pembayaran di kasir selesai dan unit telah diserahkan. Garansi servis 30 hari aktif."
+                      : savedIsShipping
+                        ? `Unit sudah selesai! Menunggu konfirmasi ongkir & pembayaran (${current.preferredPaymentMethod || "Transfer/QRIS"}) untuk pengantaran via ${current.returnDeliveryMethod}.`
+                        : "Unit sudah selesai! Silakan bayar di kasir dan ambil unit di NexService, Jl. Braga No.50."}
                   </span>
                 </div>
               )}

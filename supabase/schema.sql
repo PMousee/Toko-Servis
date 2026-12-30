@@ -154,6 +154,9 @@ create table if not exists public.service_tickets (
   complaint text not null,
   delivery_method text not null default 'Antar Sendiri ke Toko',
   pickup_address text not null default '',
+  return_delivery_method text not null default '' check (return_delivery_method in ('', 'Ambil di Tempat', 'Antar Kurir NexService', 'Kirim via Ekspedisi')),
+  return_address text not null default '',
+  preferred_payment_method text not null default '' check (preferred_payment_method in ('', 'Tunai', 'Transfer', 'QRIS')),
   scheduled_date date,
   customer_note text not null default '',
   technician_id bigint references public.technicians(id) on delete set null,
@@ -993,6 +996,8 @@ declare
   v_logs jsonb;
   v_masked_name text;
   v_name_len integer;
+  v_is_owner boolean := false;
+  v_can_view_pii boolean := false;
 begin
   if v_raw = '' then return null; end if;
 
@@ -1008,6 +1013,9 @@ begin
   limit 1;
 
   if not found then return null; end if;
+
+  v_is_owner := (v_uid is not null and v_ticket.customer_id is not null and v_ticket.customer_id = v_uid);
+  v_can_view_pii := v_is_owner or private.is_staff();
 
   v_name_len := char_length(trim(v_ticket.customer_name));
   if v_name_len <= 2 then
@@ -1027,12 +1035,18 @@ begin
   return jsonb_build_object(
     'code', v_ticket.code,
     'channel', v_ticket.channel,
-    'can_decide', (v_uid is not null and v_ticket.customer_id is not null and v_ticket.customer_id = v_uid),
+    'can_decide', v_is_owner,
     'unit_name', v_ticket.unit_name,
     'device_type', v_ticket.device_type,
     'customer_masked', v_masked_name,
+    'customer_name', case when v_can_view_pii then v_ticket.customer_name else '' end,
+    'customer_phone', case when v_can_view_pii then v_ticket.customer_phone else '' end,
     'complaint', v_ticket.complaint,
     'delivery_method', v_ticket.delivery_method,
+    'pickup_address', case when v_can_view_pii then v_ticket.pickup_address else '' end,
+    'return_delivery_method', v_ticket.return_delivery_method,
+    'return_address', case when v_can_view_pii then v_ticket.return_address else '' end,
+    'preferred_payment_method', v_ticket.preferred_payment_method,
     'technician_name', v_ticket.technician_name,
     'diagnosis_work', v_ticket.diagnosis_work,
     'part_type', v_ticket.part_type,
@@ -1054,7 +1068,15 @@ $$;
 revoke execute on function public.lookup_service_ticket(text) from public, anon;
 grant execute on function public.lookup_service_ticket(text) to authenticated;
 
-create or replace function public.respond_service_approval(p_code text, p_decision text)
+drop function if exists public.respond_service_approval(text, text);
+
+create or replace function public.respond_service_approval(
+  p_code text,
+  p_decision text,
+  p_return_delivery_method text default null,
+  p_return_address text default '',
+  p_payment_method text default null
+)
 returns jsonb
 language plpgsql
 security definer
@@ -1066,6 +1088,9 @@ declare
   v_ticket public.service_tickets%rowtype;
   v_next_status public.service_status;
   v_note text;
+  v_return_delivery text;
+  v_return_address text;
+  v_pay_method text;
 begin
   if v_uid is null then raise exception 'Silakan login terlebih dahulu.'; end if;
   v_code := regexp_replace(v_code, '^NX', 'SRV');
@@ -1085,28 +1110,64 @@ begin
   end if;
 
   if p_decision = 'approve' then
+    v_return_delivery := coalesce(nullif(trim(coalesce(p_return_delivery_method, '')), ''), 'Ambil di Tempat');
+    if v_return_delivery not in ('Ambil di Tempat', 'Antar Kurir NexService', 'Kirim via Ekspedisi') then
+      raise exception 'Metode pengantaran selesai servis tidak valid.';
+    end if;
+
+    v_return_address := trim(coalesce(p_return_address, ''));
+    if v_return_delivery in ('Antar Kurir NexService', 'Kirim via Ekspedisi') then
+      if char_length(v_return_address) < 5 then
+        raise exception 'Alamat pengiriman wajib diisi lengkap untuk pengantaran kurir atau ekspedisi.';
+      end if;
+    else
+      v_return_address := '';
+    end if;
+
+    v_pay_method := coalesce(
+      nullif(trim(coalesce(p_payment_method, '')), ''),
+      case when v_return_delivery = 'Kirim via Ekspedisi' then 'Transfer' else 'Tunai' end
+    );
+    if v_pay_method not in ('Tunai', 'Transfer', 'QRIS') then
+      raise exception 'Metode pembayaran tidak valid.';
+    end if;
+    if v_return_delivery = 'Kirim via Ekspedisi' and v_pay_method = 'Tunai' then
+      raise exception 'Pengiriman via ekspedisi hanya mendukung pembayaran Transfer atau QRIS.';
+    end if;
+
     v_next_status := 'dikerjakan';
     v_note := case
-      when v_ticket.channel = 'walk_in' and private.is_staff() then 'Pelanggan (datang ke toko) menyetujui biaya perbaikan'
-      else 'Pelanggan menyetujui biaya perbaikan'
+      when v_ticket.channel = 'walk_in' and private.is_staff() then
+        'Pelanggan (datang ke toko) menyetujui biaya perbaikan'
+      else
+        'Pelanggan menyetujui biaya perbaikan (' || v_return_delivery || ' · ' || v_pay_method || ')'
     end;
+
+    update public.service_tickets
+    set status = v_next_status,
+        return_delivery_method = v_return_delivery,
+        return_address = v_return_address,
+        preferred_payment_method = v_pay_method,
+        updated_at = now()
+    where id = v_ticket.id;
   else
     v_next_status := 'dibatalkan';
     v_note := case
       when v_ticket.channel = 'walk_in' and private.is_staff() then 'Pelanggan (datang ke toko) menolak biaya perbaikan'
       else 'Pelanggan menolak biaya perbaikan'
     end;
+
+    update public.service_tickets set status = v_next_status, updated_at = now() where id = v_ticket.id;
   end if;
 
-  update public.service_tickets set status = v_next_status, updated_at = now() where id = v_ticket.id;
   insert into public.service_status_logs (ticket_id, status, note, actor_id) values (v_ticket.id, v_next_status, v_note, v_uid);
 
   return public.lookup_service_ticket(v_ticket.code);
 end;
 $$;
 
-revoke execute on function public.respond_service_approval(text, text) from public, anon;
-grant execute on function public.respond_service_approval(text, text) to authenticated;
+revoke execute on function public.respond_service_approval(text, text, text, text, text) from public, anon;
+grant execute on function public.respond_service_approval(text, text, text, text, text) to authenticated;
 
 create or replace function public.create_service_ticket(
   p_customer_name text,

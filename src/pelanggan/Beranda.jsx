@@ -125,7 +125,7 @@ export default function Beranda({ store, user, onAuth, onLogout }) {
           onTrack={(code) => openTrack(typeof code === "string" ? code : "")}
         />
       )}
-      {view === "lacak" && <Lacak key={trackQuery || "default"} store={store} initialQuery={trackQuery} />}
+      {view === "lacak" && <Lacak key={trackQuery || "default"} store={store} user={user} initialQuery={trackQuery} />}
 
       {/* Disembunyikan supaya isian Cek Status tidak hilang */}
       <main hidden={view !== "beranda"} style={view !== "beranda" ? { display: "none" } : undefined} className="customer-main">

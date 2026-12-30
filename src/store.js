@@ -483,10 +483,16 @@ export default function useStore(user) {
   }, []);
 
   const respondApproval = useCallback(
-    async (code, decision) => {
+    async (code, decision, options = {}) => {
+      const body = { code, decision };
+      if (decision === "approve") {
+        if (options.returnDeliveryMethod) body.return_delivery_method = options.returnDeliveryMethod;
+        if (options.returnAddress !== undefined) body.return_address = options.returnAddress;
+        if (options.paymentMethod) body.payment_method = options.paymentMethod;
+      }
       const res = await apiRequest("/api/tracking/decision", {
         method: "POST",
-        body: { code, decision },
+        body,
       });
       await silentRefresh();
       return res;

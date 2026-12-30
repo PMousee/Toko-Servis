@@ -131,10 +131,15 @@ export default function ServiceDetail({
       [
         "Hubungi Pelanggan",
         onSendToKasir ? "secondary" : "secondary full",
-        () =>
-          openWhatsApp(
-            `Halo ${item.customer}, unit ${item.unit} (${item.code}) sudah selesai diperbaiki dan siap diambil. Silakan bayar di kasir NexService, Jl. Braga No.50. Total tagihan: ${detail.cost}.`,
-          ),
+        () => {
+          const isShipping =
+            detail.returnDeliveryMethod === "Antar Kurir NexService" ||
+            detail.returnDeliveryMethod === "Kirim via Ekspedisi";
+          const readyMsg = isShipping
+            ? `Halo ${item.customer}, unit ${item.unit} (${item.code}) sudah selesai diperbaiki. Sesuai pilihan pengantaran via ${detail.returnDeliveryMethod} (${detail.preferredPaymentMethod || "Transfer/QRIS"}) ke alamat: ${detail.returnAddress || "-"}, biaya servis ${detail.cost} (+ ongkir). Mohon konfirmasi pengiriman & pembayaran ya.`
+            : `Halo ${item.customer}, unit ${item.unit} (${item.code}) sudah selesai diperbaiki dan siap diambil. Silakan bayar di kasir NexService, Jl. Braga No.50. Total tagihan: ${detail.cost}.`;
+          return openWhatsApp(readyMsg);
+        },
       ],
       ...(onSendToKasir ? [["Serahkan di Kasir", "primary", () => onSendToKasir(item.code)]] : []),
     ],
@@ -157,9 +162,12 @@ export default function ServiceDetail({
     ],
     ["Keluhan", detail.complaint],
     ...(detail.deliveryMethod && detail.deliveryMethod !== "Antar Sendiri ke Toko"
-      ? [["Pengiriman", detail.deliveryMethod]]
+      ? [["Masuk Unit", detail.deliveryMethod]]
       : []),
     ...(detail.pickupAddress ? [["Alamat Jemput", detail.pickupAddress]] : []),
+    ...(detail.returnDeliveryMethod ? [["Pengantaran Selesai", detail.returnDeliveryMethod]] : []),
+    ...(detail.returnAddress ? [["Alamat Kirim", detail.returnAddress]] : []),
+    ...(detail.preferredPaymentMethod ? [["Metode Bayar", detail.preferredPaymentMethod]] : []),
     ...(detail.customerNote ? [["Catatan", detail.customerNote]] : []),
     ...(step > 0 ? [["Teknisi", detail.technician]] : []),
   ];

@@ -277,6 +277,14 @@ export default function Kasir({
 
   const toggleService = (code) => {
     setMessage("");
+    const adding = !selectedServiceCodes.includes(code);
+    if (adding && selectedServiceCodes.length === 0 && lines.length === 0) {
+      const svc = readyServices.find((s) => s.code === code);
+      const preferred = svc?.detail?.preferredPaymentMethod;
+      if (preferred && payMethods.includes(preferred)) {
+        setMethod(preferred);
+      }
+    }
     setSelectedServiceCodes((prev) =>
       prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code],
     );
@@ -473,12 +481,17 @@ export default function Kasir({
                   const inCart = selectedServiceCodes.includes(s.code);
                   const cost = Number(s.detail?.costNumber || 0);
                   const workText = s.detail?.work && s.detail.work !== "-" ? s.detail.work : s.detail?.complaint;
+                  const retDelivery = s.detail?.returnDeliveryMethod || "";
+                  const prefPay = s.detail?.preferredPaymentMethod || "";
+                  const isShipping =
+                    retDelivery === "Antar Kurir NexService" || retDelivery === "Kirim via Ekspedisi";
                   return (
                     <button
                       key={s.code}
                       type="button"
                       disabled={paying}
                       onClick={() => toggleService(s.code)}
+                      title={s.detail?.returnAddress ? `Alamat kirim: ${s.detail.returnAddress}` : undefined}
                       className={`kasir-product kasir-product--service ${inCart ? "kasir-product--selected" : ""}`}
                     >
                       <span className="kasir-product__code">{s.code}</span>
@@ -486,6 +499,11 @@ export default function Kasir({
                       <span className="kasir-product__spec">
                         {s.customer}{workText ? ` · ${workText}` : ""}
                       </span>
+                      {retDelivery && (
+                        <span className="kasir-product__spec">
+                          {retDelivery}{prefPay ? ` · ${prefPay}` : ""}{isShipping ? " (+ Ongkir WA)" : ""}
+                        </span>
+                      )}
                       <span className="kasir-product__price">{rupiah(cost)}</span>
                       <span
                         className={`kasir-product__stock ${
@@ -581,6 +599,13 @@ export default function Kasir({
                   {s.code} · {s.unit}
                   <br />
                   {s.customer} · {rupiah(s.detail?.costNumber || 0)}
+                  {s.detail?.returnDeliveryMethod && (
+                    <>
+                      <br />
+                      {s.detail.returnDeliveryMethod}
+                      {s.detail?.preferredPaymentMethod ? ` · ${s.detail.preferredPaymentMethod}` : ""}
+                    </>
+                  )}
                 </span>
                 <span className="kasir-cart__qty-controls">
                   <button
